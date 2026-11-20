@@ -445,12 +445,13 @@ class ReminderListFragment : Fragment(), Refreshable {
     }
 
     /**
-     * Returns the index of the first reminder whose date is on or after [date],
-     * or -1 if none exists. Assumes [currentReminders] is sorted ascending by time.
+     * Returns the list position of the first card dated on or after [date], or -1 if none.
+     * Reads the adapter, not [currentReminders]: the list hides projects that began before the
+     * window, so indices into [currentReminders] can be ahead of the cards on screen.
      */
     private fun findFirstReminderIndexOnOrAfter(date: LocalDate): Int {
-        for (i in currentReminders.indices) {
-            val d = reminderLocalDate(currentReminders[i]) ?: continue
+        for (i in 0 until reminderAdapter.itemCount) {
+            val d = reminderAdapter.reminderAt(i)?.let(::reminderLocalDate) ?: continue
             if (!d.isBefore(date)) return i  // d >= date
         }
         return -1
