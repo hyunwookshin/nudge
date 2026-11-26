@@ -437,7 +437,7 @@ def add_reminder_ai():
     reminders = datasource.loadReminders()
     speller = spell.CustomSpeller()
 
-    # 1) Ask Gemini to parse free text into structured fields
+    # 1) Ask the model to parse free text into structured fields
     ai_r = ai.parse_reminder_from_text(free_text, cfg)
 
     # 2) Build the same "info" dict shape you already store

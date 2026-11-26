@@ -1,4 +1,4 @@
-from google import genai
+from openai import OpenAI
 import os
 from datetime import datetime, timezone, timedelta
 import json
@@ -30,7 +30,7 @@ def parse_reminder_from_text(free_text: str, cfg) -> dict:
     Returns dict with keys: Title, Description, Date (yyyy-mm-dd), Time (HH:MM:SS), Link (optional/empty)
     in the *local timezone* defined by cfg (timezone name or offset).
     """
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], timeout=30)
 
     local_now = get_local_now_string(cfg)
     tz_hint = cfg.getTimeZone() if cfg.getTimeZone() else f"UTC offset {cfg.getTimeZoneOffset()} hours"
@@ -55,27 +55,32 @@ Rules:
 
     schema = {
         "type": "object",
+        "additionalProperties": False,
         "properties": {
-        "Title": {"type": "string"},
-        "Description": {"type": "string"},
-        "Date": {"type": "string"},
-        "Time": {"type": "string"},
-        "Link": {"type": "string"},
-        "Location": {"type": "string"}
+            "Title": {"type": "string"},
+            "Description": {"type": "string"},
+            "Date": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"},
+            "Time": {"type": "string", "pattern": r"^\d{2}:\d{2}:\d{2}$"},
+            "Link": {"type": "string"},
+            "Location": {"type": "string"},
         },
-        "required": ["Title", "Description", "Date", "Time", "Link", "Location"]
-   }
+        "required": ["Title", "Description", "Date", "Time", "Link", "Location"],
+    }
 
-    response = client.models.generate_content(
-                model="gemini-3-flash-preview",
-                    contents=free_text,
-                    config={
-                       "system_instruction": system_instructions,
-                       "response_mime_type": "application/json",
-                       "response_schema": schema,
-                    },
-                   )
-    data = json.loads(response.text)
+    response = client.responses.create(
+        model="gpt-4.1-mini",
+        instructions=system_instructions,
+        input=free_text,
+        text={
+            "format": {
+                "type": "json_schema",
+                "name": "reminder_fields",
+                "schema": schema,
+                "strict": True,
+            }
+        },
+    )
+    data = json.loads(response.output_text)
 
     if "Location" in data and data["Location"]:
         data["Link"] = maps_link_from_location(data["Location"])
