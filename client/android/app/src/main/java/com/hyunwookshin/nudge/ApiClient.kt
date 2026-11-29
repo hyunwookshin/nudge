@@ -12,7 +12,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 object ApiClient {
-    const val BASE_URL = "FILL_IN_HOSTNAME"
+    const val BASE_URL = "https://dock2.hyunwookshin.com"
 
     private var retrofit: Retrofit? = null
 

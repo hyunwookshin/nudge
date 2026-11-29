@@ -246,9 +246,6 @@ def add_reminder():
     date = data["Date"]
     time = data["Time"]
     id = data.get("Id", "")
-    secureKey = data["Key"]
-    if secureKey != get_secure_key():
-        return jsonify({"message": "Key mismatch!"}), 401
 
     if cfg.getTimeZone():
         local = pytz.timezone(cfg.getTimeZone())
@@ -356,9 +353,6 @@ def delete_template():
 def add_template():
 
     data = request.json
-    secureKey = data["Key"]
-    if secureKey != get_secure_key():
-        return jsonify({"message": "Key mismatch!"}), 401
 
     cfg, datasource = user_datasource()
     templates = datasource.loadTemplates()
@@ -415,13 +409,9 @@ def add_reminder_ai():
 
     data = request.json or {}
     free_text = data.get("Text", "").strip()
-    secureKey = data.get("Key", "")
 
     if not free_text:
         return jsonify({"message": "Missing Text"}), 400
-
-    if secureKey != get_secure_key():
-        return jsonify({"message": "Key mismatch!"}), 401
 
     # Load config
     configPath = os.getenv("NUDGE_CONFIG_PATH", "")

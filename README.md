@@ -321,13 +321,14 @@ make job-dry-all
 ./commit.sh
 ```
 
-### Configuring android and web clients
+### Configuring the web client
 
-You need to set `nudge_hostname` and `nudge_api_key` in `client/android`
-and `client/web` (only hostname).
+Set the server's address for the web client, then build and publish it:
 
 ```
-echo "https://<hostname>.com" > client/android/nudge_hostname
-...
+echo "https://<hostname>.com" > client/web/nudge_hostname
 make config
 ```
+
+The Android app's server address is `BASE_URL` in
+`client/android/app/src/main/java/com/hyunwookshin/nudge/ApiClient.kt`.

@@ -370,16 +370,6 @@
                 android:layout_height="wrap_content"
                 android:visibility="gone" />
 
-            <EditText
-                android:id="@+id/passwordEditText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Enter key"
-                android:imeOptions="actionDone"
-                android:inputType="textPassword"
-                android:singleLine="true"
-                android:visibility="gone" />
-
             <Spinner
                 android:id="@+id/snoozeSpinner"
                 android:layout_width="match_parent"

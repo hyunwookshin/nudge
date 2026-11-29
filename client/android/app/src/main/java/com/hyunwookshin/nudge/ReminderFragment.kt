@@ -54,7 +54,6 @@ class ReminderFragment : Fragment() {
     private var editing: Reminder? = null
     // Template.matchKey() of every saved template: Save as Template stays off while the form matches one
     private val templateKeys = mutableSetOf<String>()
-    private lateinit var passwordEditText: EditText
     private lateinit var snoozeSpinner: Spinner
     private lateinit var idEditText: EditText
     private lateinit var aiInputEditText: EditText
@@ -172,7 +171,6 @@ class ReminderFragment : Fragment() {
         dateButton = view.findViewById(R.id.dateButton)
         timeButton = view.findViewById(R.id.timeButton)
         linkEditText = view.findViewById(R.id.linkEditText)
-        passwordEditText = view.findViewById(R.id.passwordEditText)
         prioritySpinner = view.findViewById(R.id.prioritySpinner)
         repeatSpinner = view.findViewById(R.id.repeatSpinner)
         prioritySpinner.setEntries(resources.getStringArray(R.array.priority_chips).toList())
@@ -268,13 +266,6 @@ class ReminderFragment : Fragment() {
             }
             false
         }
-        passwordEditText.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                hideKeyboard()
-            }
-            false
-        }
-        passwordEditText.setText(ApiKey.key)
 
         val isOffline = arguments?.getBoolean(ARG_IS_OFFLINE, false) ?: false
         if (isOffline) {
@@ -485,7 +476,6 @@ class ReminderFragment : Fragment() {
             else -> 0
         }
         val read = selectedTime.toString()
-        val key = passwordEditText.text.toString()
         val id = idEditText.text.toString()
         val snooze = 1 // snoozeSpinner.selectedItemPosition
 
@@ -515,7 +505,7 @@ class ReminderFragment : Fragment() {
         val time = selectedTime!!            // HH:mm:00
 
         val reminder = Reminder(
-            title, description, date, time, id, link, priority, key, snooze, read,
+            title, description, date, time, id, link, priority, "", snooze, read,
             if (isProject) 0 else repeat,
             Kind = editing?.Kind ?: Reminder.KIND_EVENT,
             EndDate = if (isProject) selectedEndDate!! else "",
@@ -584,7 +574,6 @@ class ReminderFragment : Fragment() {
             Description = description,
             Link = linkEditText.text.toString(),
             Priority = prioritySpinner.selectedItemPosition,
-            Key = passwordEditText.text.toString(),
         )
         val isOffline = arguments?.getBoolean(ARG_IS_OFFLINE, false) ?: false
         if (isOffline) saveTemplateLocally(template) else sendTemplate(template)
@@ -752,14 +741,9 @@ class ReminderFragment : Fragment() {
 
     private fun generateReminderUsingAI() {
         var text = aiInputEditText.text.toString().trim()
-        val key = passwordEditText.text.toString().trim()
 
         if (text.isEmpty()) {
             Snackbar.make(requireView(), "Type something for AI to generate.", Snackbar.LENGTH_SHORT).show()
-            return
-        }
-        if (key.isEmpty()) {
-            Snackbar.make(requireView(), "Key is required.", Snackbar.LENGTH_SHORT).show()
             return
         }
 
@@ -773,7 +757,7 @@ class ReminderFragment : Fragment() {
             selectedDate = prefillDate
         }
         selectedDate?.let { text += " on $it." }
-        val req = AddReminderAiRequest(Text = text, Key = key)
+        val req = AddReminderAiRequest(Text = text)
 
         beginLoading()
         apiService.addReminderAI(req).enqueue(object : Callback<AddReminderAiResponse> {

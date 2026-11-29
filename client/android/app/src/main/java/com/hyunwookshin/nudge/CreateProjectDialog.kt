@@ -89,7 +89,7 @@ object CreateProjectDialog {
             val project = Reminder(
                 Title = name, Description = description.text.toString().trim(),
                 Date = s.toString(), Time = START_TIME, Id = "", Link = "", Priority = 2,
-                Key = ApiKey.key, Snooze = 1, Read = "", Repeat = 0,
+                Snooze = 1, Read = "", Repeat = 0,
                 Kind = Reminder.KIND_PROJECT, EndDate = e.toString(), ProjectType = type.key,
             )
             if (isOffline) {

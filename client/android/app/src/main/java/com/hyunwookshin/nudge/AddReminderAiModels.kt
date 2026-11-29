@@ -2,7 +2,6 @@ package com.hyunwookshin.nudge
 
 data class AddReminderAiRequest(
     val Text: String,
-    val Key: String
 )
 
 data class AddReminderAiResponse(

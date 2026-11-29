@@ -62,7 +62,7 @@ class AgentApiTest(unittest.TestCase):
     # helpers ------------------------------------------------------------
 
     def add(self, **fields):
-        body = {"Link": "", "Priority": 2, "Key": "test-secure-key", **fields}
+        body = {"Link": "", "Priority": 2, **fields}
         r = self.client.post("/add_reminder", json=body, headers=self.session)
         self.assertEqual(r.status_code, 200, r.json)
         everything = self.client.get("/reminders?include=30", headers=self.session).json["reminders"]

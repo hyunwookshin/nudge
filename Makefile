@@ -23,7 +23,6 @@ clean:
 	PYTHONPATH=$(PYTHONPATH) make -C job clean
 	PYTHONPATH=$(PYTHONPATH) make -C spell clean
 	PYTHONPATH=$(PYTHONPATH) make -C auth clean
-	PYTHONPATH=$(PYTHONPATH) make -C client/android clean
 	PYTHONPATH=$(PYTHONPATH) make -C client/web clean
 
 job:
@@ -40,7 +39,6 @@ job-dry-all:
 
 config:
 	touch /tmp/pass
-	make -C client/android config
 	make -C client/web config
 
 config-web:
