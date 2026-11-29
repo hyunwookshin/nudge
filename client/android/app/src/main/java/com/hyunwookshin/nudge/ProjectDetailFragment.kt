@@ -84,6 +84,14 @@ class ProjectDetailFragment : Fragment(), Refreshable {
 
         view.findViewById<View>(R.id.goBackButton).setOnClickListener { parentFragmentManager.popBackStack() }
         view.findViewById<View>(R.id.editProjectButton).setOnClickListener { callback?.onEditReminder(project, isOffline) }
+        view.findViewById<View>(R.id.agentButton).setOnClickListener {
+            if (isOffline) {
+                android.widget.Toast.makeText(requireContext(), "Connecting an agent needs a connection", android.widget.Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val accent = CardStyle.accentFor(requireContext(), project, CardStyle.iconFor(project))
+            ConnectAgentSheet(requireContext(), project, accent) { refresh() }.show()
+        }
 
         view.findViewById<View>(R.id.addEventButton).setOnClickListener {
             parentFragmentManager.beginTransaction()

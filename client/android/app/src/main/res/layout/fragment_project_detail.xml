@@ -37,6 +37,15 @@
             android:textStyle="bold" />
 
         <ImageButton
+            android:id="@+id/agentButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Connect an agent"
+            android:src="@drawable/ic_smart_toy"
+            app:tint="?attr/colorOnSurface" />
+
+        <ImageButton
             android:id="@+id/editProjectButton"
             android:layout_width="48dp"
             android:layout_height="48dp"

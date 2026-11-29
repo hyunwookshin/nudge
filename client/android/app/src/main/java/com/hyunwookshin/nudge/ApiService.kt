@@ -25,6 +25,19 @@ data class MessageResponse(val message: String)
 
 data class SetProjectRequest(val Id: String, val ParentId: String)
 
+// "Connect an agent": project-scoped tokens for chat agents and the changes they made
+data class ProjectIdRequest(val ProjectId: String)
+data class AgentTokenResponse(val Token: String, val ExpiresAt: String)
+data class AgentTokenStatus(
+    val Active: Boolean,
+    val CreatedAt: String? = null,
+    val ExpiresAt: String? = null,
+    val LastUsedAt: String? = null,
+)
+data class AgentChange(val Id: String, val Action: String, val Summary: String, val At: String, val Undone: Boolean)
+data class AgentChangesResponse(val Changes: List<AgentChange>)
+data class UndoRequest(val Id: String)
+
 interface ApiService {
     @POST("/login")
     fun login(@Body req: LoginRequest): Call<LoginResponse>
@@ -66,4 +79,20 @@ interface ApiService {
 
     @POST("/delete_account")
     fun deleteAccount(): Call<MessageResponse>
+
+    /** New token for a project (the project's previous one stops working); the token is only shown now. */
+    @POST("/agent/token")
+    fun createAgentToken(@Body req: ProjectIdRequest): Call<AgentTokenResponse>
+
+    @GET("/agent/token")
+    fun agentTokenStatus(@Query("project") projectId: String): Call<AgentTokenStatus>
+
+    @POST("/agent/token/revoke")
+    fun revokeAgentToken(@Body req: ProjectIdRequest): Call<MessageResponse>
+
+    @GET("/agent/changes")
+    fun agentChanges(@Query("project") projectId: String): Call<AgentChangesResponse>
+
+    @POST("/agent/changes/undo")
+    fun undoAgentChange(@Body req: UndoRequest): Call<MessageResponse>
 }
