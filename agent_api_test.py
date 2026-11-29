@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""End-to-end tests of the agent API through Flask's test client, on the YAML backend in a temp dir.
+They also check that the existing endpoints keep working on YAML."""
+
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+
+import pytz
+import yaml
+
+TMP = tempfile.TemporaryDirectory()
+os.environ["NUDGE_STORE_PATH"] = TMP.name
+os.environ["DEFAULT_USERS_PATH"] = os.path.join(TMP.name, "auth.yaml")
+os.environ["NUDGE_SECURE_KEY_PATH"] = os.path.join(TMP.name, "secure.key")
+os.environ["NUDGE_CONFIG_PATH"] = os.path.join(TMP.name, "config.yaml")
+with open(os.environ["NUDGE_SECURE_KEY_PATH"], "w") as f:
+    f.write("test-secure-key")
+with open(os.environ["NUDGE_CONFIG_PATH"], "w") as f:
+    yaml.safe_dump({"Email": {"Sender": "s@x", "RecepientLow": "l@x", "RecepientHigh": "h@x"},
+                    "TimeZoneOffset": 0, "TimeZone": "US/Pacific", "PreservedWords": []}, f)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server  # noqa: E402
+import agent_api  # noqa: E402
+from auth import project_tokens as pt  # noqa: E402
+
+server.DB_IMPLEMENTATION = "yaml"
+TZ = pytz.timezone("US/Pacific")
+TODAY = datetime.now(TZ).date()
+
+
+def day(offset):
+    return (TODAY + timedelta(days=offset)).isoformat()
+
+
+class AgentApiTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.client = server.app.test_client()
+
+    def setUp(self):
+        agent_api.limiter = pt.RateLimiter(limit=30, window=60)
+        self.user = f"user{self._testMethodName}"
+        r = self.client.post("/signup", json={"Username": self.user, "Password": "Secret123",
+                                              "PasswordConfirm": "Secret123"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.session = {"X-Nudge-Token": r.json["token"]}
+        # one project in progress with one event the user made; another project with its own event
+        self.project = self.add(Title="Folsom trip", Description="Road trip", Date=day(-1), Time="09:00:00",
+                                Kind="project", EndDate=day(5), ProjectType="car")
+        self.other = self.add(Title="Tax season", Description="", Date=day(0), Time="09:00:00",
+                              Kind="project", EndDate=day(30), ProjectType="document")
+        self.mine = self.add(Title="Dinner at Burma Light", Description="", Date=day(1), Time="18:00:00",
+                             ParentId=self.project)
+        self.secret = self.add(Title="Submit taxes", Description="private", Date=day(2), Time="10:00:00",
+                               ParentId=self.other)
+
+    # helpers ------------------------------------------------------------
+
+    def add(self, **fields):
+        body = {"Link": "", "Priority": 2, "Key": "test-secure-key", **fields}
+        r = self.client.post("/add_reminder", json=body, headers=self.session)
+        self.assertEqual(r.status_code, 200, r.json)
+        everything = self.client.get("/reminders?include=30", headers=self.session).json["reminders"]
+        projects = self.client.get("/reminders?kind=project", headers=self.session).json["reminders"]
+        return next(x["Id"] for x in everything + projects if x["Title"] == fields["Title"])
+
+    def issue(self, project_id=None):
+        r = self.client.post("/agent/token", json={"ProjectId": project_id or self.project}, headers=self.session)
+        self.assertEqual(r.status_code, 200, r.json)
+        return {"Authorization": f"Bearer {r.json['Token']}"}
+
+    def show(self, agent):
+        r = self.client.get("/agent/v1/project", headers=agent)
+        self.assertEqual(r.status_code, 200, r.json)
+        return r.json
+
+    # tests --------------------------------------------------------------
+
+    def test_existing_endpoints_still_work_on_yaml(self):
+        listed = self.client.get("/reminders?include=30", headers=self.session).json["reminders"]
+        self.assertTrue({"Folsom trip", "Dinner at Burma Light", "Submit taxes"} <= {x["Title"] for x in listed})
+        page = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json
+        self.assertEqual([x["Title"] for x in page["reminders"]], ["Dinner at Burma Light"])
+        r = self.client.post("/delete_reminder", json={"Id": self.secret}, headers=self.session)
+        self.assertEqual(r.status_code, 200)
+
+    def test_show_project_sees_only_its_project(self):
+        data = self.show(self.issue())
+        self.assertEqual(data["project"]["title"], "Folsom trip")
+        self.assertEqual(data["project"]["status"], "in progress")
+        self.assertEqual(data["project"]["end_date"], day(5))
+        self.assertEqual(data["project"]["timezone"], "US/Pacific")
+        self.assertEqual([e["title"] for e in data["events"]], ["Dinner at Burma Light"])
+        self.assertEqual(data["events"][0]["date"], day(1))
+        self.assertEqual(data["events"][0]["time"], "18:00")
+        self.assertFalse(data["events"][0]["added_by_agent"])
+        self.assertNotIn("Submit taxes", str(data))
+
+    def test_add_event(self):
+        agent = self.issue()
+        r = self.client.post("/agent/v1/events", headers=agent, json={
+            "title": "Flight UA 123", "description": "SFO -> SMF, conf ABC123", "date": day(2), "time": "7:05",
+            "link": "https://united.com/abc", "priority": "high"})
+        self.assertEqual(r.status_code, 201, r.json)
+        self.assertEqual(r.json["event"]["time"], "07:05")
+        self.assertTrue(r.json["event"]["added_by_agent"])
+        # it is a real member of the project for the apps too
+        page = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["reminders"]
+        flight = next(x for x in page if x["Title"] == "Flight UA 123")
+        self.assertEqual(flight["ParentId"], self.project)
+        self.assertEqual(flight["Priority"], 1)
+
+    def test_event_timezone_is_converted_to_the_projects(self):
+        agent = self.issue()
+        r = self.client.post("/agent/v1/events", headers=agent, json={
+            "title": "Check in: hotel", "date": day(3), "time": "15:00", "timezone": "Asia/Seoul"})
+        self.assertEqual(r.status_code, 201, r.json)
+        seoul = pytz.timezone("Asia/Seoul").localize(datetime.combine(TODAY + timedelta(days=3),
+                                                                      datetime.strptime("15:00", "%H:%M").time()))
+        pacific = seoul.astimezone(TZ)
+        self.assertEqual((r.json["event"]["date"], r.json["event"]["time"]),
+                         (pacific.date().isoformat(), pacific.strftime("%H:%M")))
+        bad = self.client.post("/agent/v1/events", headers=agent, json={
+            "title": "x", "date": day(3), "time": "15:00", "timezone": "Mars/Base"})
+        self.assertEqual(bad.status_code, 400)
+        alone = self.client.patch(f"/agent/v1/events/{self.mine}", headers=agent, json={"timezone": "Asia/Seoul"})
+        self.assertEqual(alone.status_code, 400)
+
+    def test_add_event_rules(self):
+        agent = self.issue()
+        def post(**body):
+            return self.client.post("/agent/v1/events", headers=agent,
+                                    json={"title": "x", "date": day(1), "time": "10:00", **body})
+        self.assertEqual(post(date=day(9)).status_code, 400)                 # outside the project
+        self.assertIn("within the project", post(date=day(-3)).json["error"])
+        self.assertEqual(post(time="25:00").status_code, 400)
+        self.assertEqual(post(date="12/01/2026").status_code, 400)
+        self.assertEqual(post(title="").status_code, 400)
+        self.assertEqual(post(title="t" * 201).status_code, 400)
+        self.assertEqual(post(link="javascript:alert(1)").status_code, 400)
+        self.assertEqual(post(priority="urgent").status_code, 400)
+        self.assertEqual(post(parent_id=self.other).status_code, 400)        # can't pick another project
+        r = self.client.post("/agent/v1/events", headers=agent, json={"date": day(1), "time": "10:00"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_edit_event(self):
+        agent = self.issue()
+        r = self.client.patch(f"/agent/v1/events/{self.mine}", headers=agent,
+                              json={"time": "19:30", "description": "table for 4"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["event"]["time"], "19:30")
+        self.assertEqual(r.json["event"]["date"], day(1))
+        self.assertEqual(r.json["event"]["title"], "Dinner at Burma Light")
+        # out of range, empty, another project's event, the project itself
+        self.assertEqual(self.client.patch(f"/agent/v1/events/{self.mine}", headers=agent,
+                                           json={"date": day(8)}).status_code, 400)
+        self.assertEqual(self.client.patch(f"/agent/v1/events/{self.mine}", headers=agent, json={}).status_code, 400)
+        self.assertEqual(self.client.patch(f"/agent/v1/events/{self.secret}", headers=agent,
+                                           json={"title": "hacked"}).status_code, 404)
+        self.assertEqual(self.client.patch(f"/agent/v1/events/{self.project}", headers=agent,
+                                           json={"title": "renamed"}).status_code, 404)
+
+    def test_delete_only_agent_added_events(self):
+        agent = self.issue()
+        self.assertEqual(self.client.delete(f"/agent/v1/events/{self.mine}", headers=agent).status_code, 403)
+        self.assertEqual(self.client.delete(f"/agent/v1/events/{self.secret}", headers=agent).status_code, 404)
+        added = self.client.post("/agent/v1/events", headers=agent,
+                                 json={"title": "Hotel", "date": day(2), "time": "15:00"}).json["event"]["id"]
+        self.assertEqual(self.client.delete(f"/agent/v1/events/{added}", headers=agent).status_code, 200)
+        self.assertEqual([e["title"] for e in self.show(agent)["events"]], ["Dinner at Burma Light"])
+
+    def test_modify_project(self):
+        agent = self.issue()
+        r = self.client.patch("/agent/v1/project", headers=agent, json={"description": "Folsom, 3 people"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["project"]["description"], "Folsom, 3 people")
+        self.assertEqual(self.client.patch("/agent/v1/project", headers=agent,
+                                           json={"title": "x"}).status_code, 400)
+        # the dinner on day(1) would fall outside
+        self.assertEqual(self.client.patch("/agent/v1/project", headers=agent,
+                                           json={"end_date": day(0)}).status_code, 400)
+        self.assertEqual(self.client.patch("/agent/v1/project", headers=agent,
+                                           json={"end_date": day(7)}).json["project"]["end_date"], day(7))
+
+    def test_changes_and_undo(self):
+        agent = self.issue()
+        added = self.client.post("/agent/v1/events", headers=agent,
+                                 json={"title": "Flight", "date": day(2), "time": "08:00"}).json["event"]["id"]
+        self.client.patch(f"/agent/v1/events/{self.mine}", headers=agent, json={"title": "Dinner moved"})
+        self.client.patch("/agent/v1/project", headers=agent, json={"description": "changed"})
+        changes = self.client.get(f"/agent/changes?project={self.project}", headers=self.session).json["Changes"]
+        self.assertEqual([c["Action"] for c in changes], ["modify_project", "edit", "add"])
+        self.assertIn("Flight", changes[2]["Summary"])
+        # stored encrypted, shown decrypted
+        raw = open(os.path.join(TMP.name, "project_changes.yaml")).read()
+        self.assertNotIn("Flight", raw)
+        self.assertIn("enc:v1:", raw)
+
+        undo = lambda cid: self.client.post("/agent/changes/undo", json={"Id": cid}, headers=self.session)
+        for c in changes:
+            self.assertEqual(undo(c["Id"]).status_code, 200)
+        self.assertEqual(undo(changes[0]["Id"]).status_code, 400)          # only once
+        data = self.show(agent)
+        self.assertEqual(data["project"]["description"], "Road trip")
+        self.assertEqual([e["title"] for e in data["events"]], ["Dinner at Burma Light"])
+        self.assertNotIn(added, [e["id"] for e in data["events"]])
+
+    def test_undo_delete_restores_event(self):
+        agent = self.issue()
+        added = self.client.post("/agent/v1/events", headers=agent,
+                                 json={"title": "Museum", "date": day(3), "time": "11:00"}).json["event"]["id"]
+        self.client.delete(f"/agent/v1/events/{added}", headers=agent)
+        delete = self.client.get(f"/agent/changes?project={self.project}", headers=self.session).json["Changes"][0]
+        self.assertEqual(delete["Action"], "delete")
+        self.client.post("/agent/changes/undo", json={"Id": delete["Id"]}, headers=self.session)
+        self.assertIn("Museum", [e["title"] for e in self.show(agent)["events"]])
+
+    def test_token_status_revoke_and_reissue(self):
+        status = self.client.get(f"/agent/token?project={self.project}", headers=self.session).json
+        self.assertFalse(status["Active"])
+        old = self.issue()
+        status = self.client.get(f"/agent/token?project={self.project}", headers=self.session).json
+        self.assertTrue(status["Active"])
+        self.assertTrue(status["ExpiresAt"].startswith(day(6)))           # end of the project's last day
+        self.assertNotIn("Token", status)
+        new = self.issue()                                                 # a new token replaces the old one
+        self.assertEqual(self.client.get("/agent/v1/project", headers=old).status_code, 401)
+        self.assertEqual(self.client.get("/agent/v1/project", headers=new).status_code, 200)
+        self.client.post("/agent/token/revoke", json={"ProjectId": self.project}, headers=self.session)
+        self.assertEqual(self.client.get("/agent/v1/project", headers=new).status_code, 401)
+
+    def test_token_cannot_be_used_on_app_endpoints_or_other_users(self):
+        agent = self.issue()
+        token = agent["Authorization"].split()[1]
+        self.assertEqual(self.client.get("/reminders", headers={"X-Nudge-Token": token}).status_code, 401)
+        # another user can't issue a token for this project
+        r = self.client.post("/signup", json={"Username": "mallory" + self.user, "Password": "Secret123",
+                                              "PasswordConfirm": "Secret123"})
+        other_session = {"X-Nudge-Token": r.json["token"]}
+        self.assertEqual(self.client.post("/agent/token", json={"ProjectId": self.project},
+                                          headers=other_session).status_code, 404)
+        changes = self.client.get(f"/agent/changes?project={self.project}", headers=other_session).json
+        self.assertEqual(changes["Changes"], [])
+
+    def test_bad_tokens(self):
+        self.assertEqual(self.client.get("/agent/v1/project").status_code, 401)
+        self.assertEqual(self.client.get("/agent/v1/project",
+                                         headers={"Authorization": "Bearer nudge_pt_nope"}).status_code, 401)
+        agent = self.issue()
+        store = pt.YamlTokenStore(TMP.name)
+        sha = pt.sha256_hex(agent["Authorization"].split()[1])
+        store._update(store.tokens_path, lambda rows: [r.update(expires_at="2000-01-01 00:00:00")
+                                                       for r in rows if r["token_sha256"] == sha])
+        r = self.client.get("/agent/v1/project", headers=agent)
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("expired", r.json["error"])
+
+    def test_rate_limit(self):
+        agent = self.issue()
+        codes = [self.client.get("/agent/v1/project", headers=agent).status_code for _ in range(31)]
+        self.assertEqual(codes[:30], [200] * 30)
+        self.assertEqual(codes[30], 429)
+        r = self.client.get("/agent/v1/project", headers=agent)
+        self.assertTrue(int(r.headers["Retry-After"]) > 0)
+
+    def test_no_token_for_ended_project(self):
+        ended = self.add(Title="Old trip", Description="", Date=day(-10), Time="09:00:00",
+                         Kind="project", EndDate=day(-8), ProjectType="trip")
+        r = self.client.post("/agent/token", json={"ProjectId": ended}, headers=self.session)
+        self.assertEqual(r.status_code, 400)
+
+    def test_deleted_project(self):
+        agent = self.issue()
+        self.client.post("/delete_reminder", json={"Id": self.project}, headers=self.session)
+        self.assertEqual(self.client.get("/agent/v1/project", headers=agent).status_code, 404)
+
+    def test_delete_account_works_and_drops_tokens(self):
+        agent = self.issue()
+        r = self.client.post("/delete_account", headers=self.session)
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.client.get("/agent/v1/project", headers=agent).status_code, 401)
+
+
+if __name__ == "__main__":
+    try:
+        unittest.main()
+    finally:
+        TMP.cleanup()

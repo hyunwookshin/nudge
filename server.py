@@ -15,6 +15,8 @@ from models import reminder, template, config, project
 from data import yamldatasource
 from data import mysqldatasource
 from auth import auth
+from auth import project_tokens
+import agent_api
 
 app = Flask(__name__)
 
@@ -523,10 +525,11 @@ def delete_account():
 
     enc_key = auth.get_enc_key(username)
     if DB_IMPLEMENTATION == MYSQL_DB:
-        datasource = mysqldatasource.MySQLDataSource(cfg, user, True, enc_key)
+        datasource = mysqldatasource.MySQLDataSource(cfg, username, True, enc_key)
     else:
-        datasource = yamldatasource.YamlDataSource(cfg, user, True, enc_key)
+        datasource = yamldatasource.YamlDataSource(cfg, username, True, enc_key)
     datasource.deleteUser()
+    token_store(cfg).delete_user(username)
 
     err = auth.delete_user(username)
     if err:
@@ -552,6 +555,26 @@ def change_password():
         return jsonify({"message": err}), 400
 
     return jsonify({"message": "Password changed successfully"}), 200
+
+def load_config():
+    with open(os.getenv("NUDGE_CONFIG_PATH", ""), "r") as f:
+        return config.Config(yaml.safe_load(f.read().strip()))
+
+def make_datasource(cfg, user):
+    enc_key = auth.get_enc_key(user)
+    if DB_IMPLEMENTATION == MYSQL_DB:
+        return mysqldatasource.MySQLDataSource(cfg, user, True, enc_key)
+    return yamldatasource.YamlDataSource(cfg, user, True, enc_key)
+
+def token_store(cfg):
+    """Agent tokens live with the data: MySQL tables, or YAML files in the store directory."""
+    if DB_IMPLEMENTATION == MYSQL_DB:
+        return project_tokens.MySQLTokenStore(
+            lambda: mysqldatasource._connect(cfg.getMySQLUser(), cfg.getMySQLPassword()))
+    return project_tokens.YamlTokenStore(cfg.getStorePath())
+
+agent_api.init(load_config, make_datasource, token_store)
+app.register_blueprint(agent_api.bp)
 
 if __name__ == "__main__":
     # app.run(debug=True)

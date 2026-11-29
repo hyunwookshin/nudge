@@ -15,6 +15,7 @@ test:
 	PYTHONPATH=$(PYTHONPATH) make -C job test
 	PYTHONPATH=$(PYTHONPATH) make -C auth test
 	PYTHONPATH=$(PYTHONPATH) make -C spell test
+	PYTHONPATH=$(PYTHONPATH) ./agent_api_test.py
 
 clean:
 	PYTHONPATH=$(PYTHONPATH) make -C data clean

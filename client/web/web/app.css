@@ -248,3 +248,35 @@ select.pill-btn option { color: initial; }
 .empty { color: var(--text2); text-align: center; padding: 48px 16px; font-size: 14px; line-height: 1.6; }
 .skeleton { height: 128px; margin: 8px 0; border-radius: 12px; background: var(--card); border: 1px solid var(--stroke); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
+
+/* ---------- Connect an agent (project page) ---------- */
+.agent { margin-top: 16px; padding: 16px; background: var(--card); border: 1px solid var(--stroke); border-radius: 12px; }
+.agent h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.agent .hint { margin: 4px 0 12px; font-size: 13px; color: var(--text2); line-height: 1.45; }
+.agent .hint a { color: var(--accent); }
+.agent .status { font-size: 13px; line-height: 1.5; margin-bottom: 10px; }
+.agent .status strong { color: var(--accent); }
+.agent .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.agent .err { color: #e53935; font-size: 13px; margin-top: 8px; }
+.btn-small {
+  min-height: 34px; padding: 0 14px; border-radius: 17px; cursor: pointer;
+  border: 1px solid var(--text); background: transparent; color: var(--text);
+  font-size: 13px; font-weight: 600; font-family: inherit;
+}
+.btn-small.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-small.danger { border-color: #e53935; color: #e53935; }
+.btn-small:hover { filter: brightness(1.08); }
+.prompt-box {
+  margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-all; user-select: all;
+}
+.warn { font-size: 12px; color: var(--text2); margin: 0 0 10px; }
+.changes { margin-top: 16px; border-top: 1px solid var(--stroke); padding-top: 12px; }
+.changes h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--text2); }
+.change { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+.change .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.change .when { display: block; font-size: 11px; color: var(--text2); }
+.change.undone .what { text-decoration: line-through; color: var(--text2); }
+.change .undone-label { font-size: 12px; color: var(--text2); }

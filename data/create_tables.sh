@@ -44,6 +44,37 @@ CREATE TABLE IF NOT EXISTS templates (
     PRIMARY KEY (id, username),
     INDEX idx_username (username)
 );
+
+-- project-scoped tokens for chat agents (only the token's sha256 is stored)
+CREATE TABLE IF NOT EXISTS project_tokens (
+    token_sha256 CHAR(64)     NOT NULL,
+    username     VARCHAR(255) NOT NULL,
+    project_id   VARCHAR(32)  NOT NULL,
+    created_at   DATETIME     NOT NULL,
+    expires_at   DATETIME     NOT NULL,
+    revoked_at   DATETIME     NULL,
+    last_used_at DATETIME     NULL,
+
+    PRIMARY KEY (token_sha256),
+    INDEX idx_project (username, project_id)
+);
+
+-- what agents changed, so the user can see and undo it (summary/before_json are encrypted)
+CREATE TABLE IF NOT EXISTS project_changes (
+    id           CHAR(32)     NOT NULL,
+    username     VARCHAR(255) NOT NULL,
+    project_id   VARCHAR(32)  NOT NULL,
+    token_sha256 CHAR(64)     NOT NULL,
+    event_id     VARCHAR(40)  NOT NULL,
+    action       VARCHAR(16)  NOT NULL,
+    summary      TEXT         NOT NULL,
+    before_json  MEDIUMTEXT   NULL,
+    created_at   DATETIME(6)  NOT NULL,
+    undone_at    DATETIME     NULL,
+
+    PRIMARY KEY (id),
+    INDEX idx_project (username, project_id)
+);
 EOF
 
 echo "Done."

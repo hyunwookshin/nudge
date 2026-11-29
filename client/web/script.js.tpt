@@ -426,6 +426,96 @@ function scrollToCard(id) {
   document.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// ---------- Connect an agent (project page) ----------
+
+const SKILL_URL = location.origin + location.pathname.replace(/[^/]*$/, '') + 'agent/SKILL.md';
+
+async function postJson(path, body) {
+  const response = await authFetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+  return data;
+}
+
+function friendlyTime(s) {
+  const d = parseTime(s);
+  return d ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${clock(d)}` : '';
+}
+
+function agentPrompt(token, expires) {
+  return `Use the Nudge project skill at ${SKILL_URL}\n` +
+    `Project token (valid until ${friendlyTime(expires)}): ${token}\n\n` +
+    `Keep the token private. Add or update the events of this project as I ask.`;
+}
+
+/** Token status, create/revoke, and the changes agents made (with Undo). `fresh` = a just-created token. */
+async function renderAgentPanel(project, accent, fresh = null) {
+  const panel = $('agentPanel');
+  panel.style.setProperty('--accent', accent);
+  panel.hidden = false;
+  let status = { Active: false }, changes = [];
+  try {
+    [status, { Changes: changes }] = await Promise.all([
+      getJson(`/agent/token?project=${encodeURIComponent(project.Id)}`),
+      getJson(`/agent/changes?project=${encodeURIComponent(project.Id)}`),
+    ]);
+  } catch (e) {
+    if (e.message === 'Unauthorized') return;
+    panel.innerHTML = '<h2>Connect an agent</h2><p class="hint">Agent access isn\'t available right now.</p>';
+    return;
+  }
+
+  let body;
+  if (fresh) {
+    body = `
+      <div class="prompt-box" id="promptBox">${esc(agentPrompt(fresh.Token, fresh.ExpiresAt))}</div>
+      <p class="warn">Paste this into ChatGPT, Claude or another assistant. It's shown only once: anyone with it
+        can add and change events in this project until ${esc(friendlyTime(fresh.ExpiresAt))}.</p>
+      <div class="row"><button class="btn-small primary" id="copyPrompt">Copy</button>
+        <button class="btn-small danger" id="revokeToken">Revoke</button></div>`;
+  } else if (status.Active) {
+    const used = status.LastUsedAt ? `last used ${esc(friendlyTime(status.LastUsedAt))}` : 'not used yet';
+    body = `
+      <div class="status"><strong>Connected</strong> · until ${esc(friendlyTime(status.ExpiresAt))} · ${used}</div>
+      <div class="row"><button class="btn-small" id="newToken">New token</button>
+        <button class="btn-small danger" id="revokeToken">Revoke</button></div>`;
+  } else {
+    body = `<div class="row"><button class="btn-small primary" id="newToken">Create token</button></div>`;
+  }
+  const list = changes.slice(0, 15).map(c => `
+    <div class="change ${c.Undone ? 'undone' : ''}">
+      <span class="what">${esc(c.Summary)}<span class="when">${esc(friendlyTime(c.At))}</span></span>
+      ${c.Undone ? '<span class="undone-label">Undone</span>' : `<button class="btn-small" data-undo="${esc(c.Id)}">Undo</button>`}
+    </div>`).join('');
+
+  panel.innerHTML = `
+    <h2>Connect an agent</h2>
+    <p class="hint">Let ChatGPT, Claude or another assistant add events to this project only, for example
+      after you book a flight. <a href="${esc(SKILL_URL)}" target="_blank" rel="noopener">How it works</a></p>
+    ${body}
+    <div class="err" id="agentErr"></div>
+    ${list ? `<div class="changes"><h3>Changes by agents</h3>${list}</div>` : ''}`;
+
+  const fail = e => { if (e.message !== 'Unauthorized') $('agentErr').textContent = e.message; };
+  $('newToken')?.addEventListener('click', async () => {
+    if (status.Active && !confirm('Create a new token? The current one stops working.')) return;
+    try { renderAgentPanel(project, accent, await postJson('/agent/token', { ProjectId: project.Id })); } catch (e) { fail(e); }
+  });
+  $('revokeToken')?.addEventListener('click', async () => {
+    if (!confirm('Revoke the token? Agents using it lose access right away.')) return;
+    try { await postJson('/agent/token/revoke', { ProjectId: project.Id }); renderAgentPanel(project, accent); } catch (e) { fail(e); }
+  });
+  $('copyPrompt')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('promptBox').textContent); $('copyPrompt').textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($('promptBox')); }
+  });
+  panel.querySelectorAll('[data-undo]').forEach(btn => btn.addEventListener('click', async () => {
+    try { await postJson('/agent/changes/undo', { Id: btn.dataset.undo }); route(); } catch (e) { fail(e); }
+  }));
+}
+
 // ---------- Pages ----------
 
 const state = {
@@ -437,6 +527,7 @@ const state = {
 
 function setHeader(title, { back = false, small = false, single = false } = {}) {
   $('layout').classList.toggle('single', single);
+  $('agentPanel').hidden = true;
   $('pageTitle').textContent = title;
   $('pageTitle').classList.toggle('small', small);
   $('backBtn').hidden = !back;
@@ -598,6 +689,8 @@ async function showProject(id) {
     if (next) scrollToCard(next.Id); else alert('No upcoming events');
   };
   applyToggle();
+
+  renderAgentPanel(project, accent);
 
   const ctx = { projectTitles: {}, selectedId: null };
   const render = () => {
