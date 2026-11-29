@@ -1,32 +1,205 @@
 const API = 'FILL_IN_HOSTNAME';
 
-const priorityMap = {
-  0: { label: "Very High Priority", color: "darkred" },
-  1: { label: "High Priority", color: "red" },
-  2: { label: "Medium Priority", color: "goldenrod" },
-  3: { label: "Low Priority", color: "green" },
+// ---------- Category styling (mirrors CardStyle.kt / ProjectTypes.kt) ----------
+
+const ICON_RULES = [
+  [['flight', 'flights', 'airport', 'fly', 'flying', 'trip'], 'ic_ctx_flight'],
+  [['car', 'dmv', 'drive', 'driving', 'roadtrip'], 'ic_ctx_car'],
+  [['dentist', 'dental'], 'ic_ctx_tooth'],
+  [['skin', 'skincare', 'hair', 'haircut', 'perm', 'salon', 'barber', 'lotion', 'facial', 'scissors'], 'ic_ctx_lotion'],
+  [['eye', 'eyes', 'optometry', 'optometrist'], 'ic_ctx_eye'],
+  [['dinner', 'lunch', 'breakfast', 'brunch', 'supper', 'food', 'meal', 'meals', 'eat', 'eating', 'restaurant', 'dining'], 'ic_ctx_restaurant'],
+  [['coffee', 'cafe', 'café'], 'ic_ctx_cafe'],
+  [['presentation', 'talk', 'seminar', 'conference'], 'ic_ctx_laptop'],
+  [['meeting', 'meet', 'friend', 'friends'], 'ic_ctx_people'],
+  [['phone', 'mentor', 'mentoring', 'call'], 'ic_ctx_call'],
+  [['submit', 'application', 'apply', 'form', 'tax', 'taxes', 'irs', 'document', 'documents', 'paperwork'], 'ic_ctx_description'],
+  [['property'], 'ic_ctx_home'],
+  [['clothes', 'clothing', 'laundry'], 'ic_ctx_tshirt'],
+  [['hotel', 'stay'], 'ic_ctx_hotel'],
+  [['reservation', 'reservations'], 'ic_ctx_reservation'],
+  [['lesson', 'lessons'], 'ic_ctx_lesson'],
+].map(([words, icon]) => [new Set(words), icon]);
+
+const PROJECT_TYPE_ICONS = {
+  trip: 'ic_ctx_flight', document: 'ic_ctx_description', car: 'ic_ctx_car', food: 'ic_ctx_restaurant',
+  cafe: 'ic_ctx_cafe', home: 'ic_ctx_home', clothes: 'ic_ctx_tshirt', hotel: 'ic_ctx_hotel',
+  reservation: 'ic_ctx_reservation', lesson: 'ic_ctx_lesson', meeting: 'ic_ctx_people', call: 'ic_ctx_call',
+  presentation: 'ic_ctx_laptop', dental: 'ic_ctx_tooth', eye: 'ic_ctx_eye', beauty: 'ic_ctx_lotion',
 };
 
-// --- Auth helpers ---
+// [light, dark], like the day and night color resources
+const CATEGORY_ACCENTS = {
+  ic_ctx_cafe: ['#795034', '#D2A27C'],
+  ic_ctx_call: ['#2E7D32', '#6FD47A'],
+  ic_ctx_people: ['#1F5FBF', '#7EB0FF'],
+  ic_ctx_flight: ['#0A8BC9', '#8AD8FF'],
+  ic_ctx_restaurant: ['#5A9A28', '#B4E27D'],
+  ic_ctx_lotion: ['#B03A78', '#F08CB8'],
+};
+const HIGH_ACCENT = ['#C8384F', '#FF8F9C'];
+const LOW_ACCENT = ['#6E6E6E', '#BDBDBD'];
 
-function getToken() {
-  return localStorage.getItem('nudge_token');
+// "pajama print" motifs for the playful categories
+const MOTIFS = {
+  ic_ctx_flight: ['art_flight_plane', 'art_flight_ticket', 'art_flight_passport', 'art_flight_glasses'],
+  ic_ctx_car: ['art_car_car', 'art_key', 'art_car_sign', 'art_car_cone'],
+  ic_ctx_restaurant: ['art_food_cutlery', 'art_food_plate', 'art_food_bowl', 'art_food_glass'],
+  ic_ctx_cafe: ['art_cafe_mug', 'art_cafe_bean', 'art_cafe_muffin'],
+  ic_ctx_home: ['art_home_house', 'art_key', 'art_home_tree'],
+  ic_ctx_tshirt: ['art_clothes_shirt', 'art_clothes_hanger', 'art_clothes_sock'],
+  ic_ctx_hotel: ['art_hotel_bed', 'art_hotel_card', 'art_hotel_case', 'art_hotel_moon'],
+  ic_ctx_reservation: ['art_res_calendar', 'art_res_bell', 'art_res_clock'],
+  ic_ctx_lotion: ['art_beauty_lotion', 'art_beauty_scissors', 'art_beauty_comb'],
+  ic_ctx_lesson: ['art_lesson_book', 'art_pen', 'art_lesson_cap', 'art_lesson_apple'],
+};
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const shade = pair => pair[darkQuery.matches ? 1 : 0];
+
+const isProject = r => r.Kind === 'project';
+
+function iconFor(r) {
+  if (isProject(r)) return PROJECT_TYPE_ICONS[r.ProjectType] || null;
+  // title wins over description so a stray word in the notes doesn't override the headline
+  for (const text of [r.Title || '', r.Description || '']) {
+    const words = new Set(text.toLowerCase().replace(/road\s+trip/g, 'roadtrip').split(/[^\p{L}]+/u));
+    const rule = ICON_RULES.find(([keys]) => [...keys].some(k => words.has(k)));
+    if (rule) return rule[1];
+  }
+  return null;
 }
 
-function getUsername() {
-  return localStorage.getItem('nudge_username');
+function accentFor(r, icon) {
+  if (CATEGORY_ACCENTS[icon]) return shade(CATEGORY_ACCENTS[icon]);
+  const priority = isProject(r) ? 2 : r.Priority;
+  return shade(priority <= 1 ? HIGH_ACCENT : LOW_ACCENT);
 }
+
+function iconSvg(name, extra = '') {
+  const icon = ICONS[name];
+  if (!icon) return '';
+  return `<svg viewBox="0 0 ${icon.w} ${icon.h}" ${extra}>${icon.body}</svg>`;
+}
+
+// Java's String.hashCode, so a card keeps the same print every time
+function hashCode(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return h;
+}
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const printCache = new Map();
+// Motifs scattered on a staggered grid, each with a small offset, size and tilt (MotifPatternDrawable)
+function cardPrint(icon, accent, seed) {
+  const names = MOTIFS[icon];
+  if (!names) return '';
+  const key = `${icon}|${accent}|${seed}`;
+  if (printCache.has(key)) return printCache.get(key);
+  const rnd = seededRandom(seed);
+  const W = 760, H = 420, cell = 48, rowStep = cell * 0.82;
+  let out = '';
+  for (let row = 0, y = rowStep / 2; y < H + rowStep; y += rowStep, row++) {
+    for (let x = (row % 2 ? cell / 2 : 0) + cell * 0.25; x < W + cell / 2; x += cell) {
+      const icn = ICONS[names[Math.floor(rnd() * names.length)]];
+      const size = 16 + rnd() * 12;
+      const k = size / Math.max(icn.w, icn.h);
+      const w = icn.w * k, h = icn.h * k;
+      const cx = x + (rnd() - 0.5) * cell * 0.3;
+      const cy = y + (rnd() - 0.5) * rowStep * 0.3;
+      const angle = rnd() * 60 - 30;
+      out += `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${angle.toFixed(1)}) translate(${(-w / 2).toFixed(1)} ${(-h / 2).toFixed(1)}) scale(${k.toFixed(4)})">${icn.body}</g>`;
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" style="color:${accent}" opacity="0.16">${out}</svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  printCache.set(key, url);
+  return url;
+}
+
+// ---------- Dates ----------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// "yyyy-MM-dd HH:mm:ss" in the user's timezone (as the server sends it) -> local Date
+function parseTime(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s || '');
+  if (!m) return null;
+  return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+}
+const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sameDay = (a, b) => a && b && a.getTime() === b.getTime();
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const reminderDay = r => { const t = parseTime(r.Time); return t ? dayOf(t) : null; };
+const today = () => dayOf(new Date());
+const daysBetween = (a, b) => Math.round((dayOf(b) - dayOf(a)) / 86400000);
+
+function clock(d) {
+  const h = d.getHours() % 12 || 12;
+  return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+}
+// "Mon, Nov 30 · 9:00 AM"; another year also shows the year
+function compactTime(s) {
+  const d = parseTime(s);
+  if (!d) return '';
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `, ${d.getFullYear()}`;
+  return `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}${year} · ${clock(d)}`;
+}
+function shortDate(d) {
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `, ${d.getFullYear()}`;
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}${year}`;
+}
+function countdown(s) {
+  const d = parseTime(s);
+  if (!d) return '';
+  const n = daysBetween(today(), d);
+  if (n < 0 || n > 13) return '';
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
+}
+
+// project dates (ProjectInfo.kt)
+function projectSpan(p) {
+  const start = reminderDay(p), end = parseTime(p.EndDate);
+  return start && end ? [start, dayOf(end)] : null;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function projectStatus(start, end) {
+  const t = today();
+  if (t < start) { const n = daysBetween(t, start); return n === 1 ? 'Starts tomorrow' : `Starts in ${n} days`; }
+  if (t > end) { const n = daysBetween(end, t); return n === 1 ? 'Ended yesterday' : `Ended ${n} days ago`; }
+  if (sameDay(start, end)) return 'Today';
+  if (sameDay(t, start)) return 'Starts today';
+  if (sameDay(t, end)) return 'Last day';
+  return `In progress · ${plural(daysBetween(t, end), 'day')} left`;
+}
+
+// ---------- Helpers ----------
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const safeLink = url => /^https?:\/\//i.test(url || '') ? url : '';
+const $ = id => document.getElementById(id);
+
+// ---------- Auth ----------
+
+const getToken = () => localStorage.getItem('nudge_token');
+const getUsername = () => localStorage.getItem('nudge_username');
 
 function showLogin() {
-  document.getElementById('loginSection').style.display = 'block';
-  document.getElementById('appSection').style.display = 'none';
-}
-
-function showApp(username) {
-  document.getElementById('loginSection').style.display = 'none';
-  document.getElementById('appSection').style.display = 'block';
-  document.getElementById('displayUsername').textContent = username;
-  fetchReminders();
+  $('loginView').hidden = false;
+  $('appView').hidden = true;
 }
 
 function logout() {
@@ -35,11 +208,9 @@ function logout() {
   showLogin();
 }
 
-// Wrapper for authenticated fetch — redirects to login on 401
-async function authFetch(url, options = {}) {
-  const token = getToken();
-  options.headers = Object.assign({}, options.headers, { 'X-Nudge-Token': token });
-  const response = await fetch(url, options);
+async function authFetch(path, options = {}) {
+  options.headers = Object.assign({}, options.headers, { 'X-Nudge-Token': getToken() });
+  const response = await fetch(API + path, options);
   if (response.status === 401) {
     logout();
     throw new Error('Unauthorized');
@@ -47,26 +218,22 @@ async function authFetch(url, options = {}) {
   return response;
 }
 
-// --- Login ---
-
-document.getElementById('loginForm').addEventListener('submit', async function(event) {
+$('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const username = document.getElementById('loginUsername').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  const msg = document.getElementById('loginResponse');
+  const msg = $('loginResponse');
   msg.textContent = '';
-
   try {
     const response = await fetch(API + '/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ Username: username, Password: password }),
+      body: JSON.stringify({ Username: $('loginUsername').value.trim(), Password: $('loginPassword').value }),
     });
     const data = await response.json();
     if (response.ok) {
       localStorage.setItem('nudge_token', data.token);
       localStorage.setItem('nudge_username', data.username);
-      showApp(data.username);
+      $('loginForm').reset();
+      startApp();
     } else {
       msg.textContent = data.message || 'Login failed.';
     }
@@ -75,137 +242,402 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
   }
 });
 
-// --- Logout ---
+$('logoutBtn').addEventListener('click', logout);
 
-document.getElementById('logoutBtn').addEventListener('click', logout);
-
-// --- Delete Account ---
-
-document.getElementById('deleteAccountBtn').addEventListener('click', async function() {
+$('deleteAccountBtn').addEventListener('click', async () => {
   if (!confirm('Delete your account and all reminders? This cannot be undone.')) return;
   try {
-    const response = await authFetch(API + '/delete_account', { method: 'POST' });
-    if (response.ok) {
-      logout();
-    } else {
-      const data = await response.json();
-      alert(data.message || 'Failed to delete account.');
-    }
+    const response = await authFetch('/delete_account', { method: 'POST' });
+    if (response.ok) logout();
+    else alert((await response.json()).message || 'Failed to delete account.');
   } catch (error) {
     if (error.message !== 'Unauthorized') alert('Network error.');
   }
 });
 
-// --- Add Reminder ---
+// menu
+$('menuBtn').addEventListener('click', e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; });
+document.addEventListener('click', () => { $('menu').hidden = true; });
 
-document.getElementById('reminderForm').addEventListener('submit', async function(event) {
-  event.preventDefault();
-  const title = document.getElementById('title').value;
-  const description = document.getElementById('description').value;
-  const priority = document.getElementById('priority').value;
-  const key = document.getElementById('key').value;
-  const dateTime = document.getElementById('dateTime').value;
-  const msg = document.getElementById('response');
+// ---------- Mini calendar (MiniCalendar.kt) ----------
 
-  if (!dateTime) {
-    msg.textContent = 'Please select a date and time.';
-    return;
+// weeks start on Sunday; the anchor's week is the 2nd of 4 rows
+function visibleStart(anchor) { return addDays(anchor, -anchor.getDay() - 7); }
+
+function anchorToShow(date, current) {
+  const start = visibleStart(current);
+  if (date >= start && date <= addDays(start, 27)) return current;
+  const firstOnTop = addDays(new Date(date.getFullYear(), date.getMonth(), 1), 7);
+  const s2 = visibleStart(firstOnTop);
+  if (date >= s2 && date <= addDays(s2, 27)) return firstOnTop;
+  return addDays(date, -14);
+}
+
+function majorityMonth(dates, anchor) {
+  const counts = new Map();
+  for (const d of dates) { const k = d.getFullYear() * 12 + d.getMonth(); counts.set(k, (counts.get(k) || 0) + 1); }
+  const best = Math.max(...counts.values());
+  const leaders = [...counts].filter(([, n]) => n === best).map(([k]) => k);
+  const preferred = anchor.getFullYear() * 12 + anchor.getMonth();
+  return leaders.includes(preferred) ? preferred : Math.max(...leaders);
+}
+
+/**
+ * cal = { anchor, events, bands: [{start, end, color}], selected: {date, color}, onDay(date) }
+ */
+function renderCalendar(el, cal) {
+  const start = visibleStart(cal.anchor);
+  const dates = Array.from({ length: 28 }, (_, i) => addDays(start, i));
+  const majority = majorityMonth(dates, cal.anchor);
+  const agg = new Map();
+  for (const r of cal.events) {
+    const d = reminderDay(r);
+    if (!d) continue;
+    const a = agg.get(dayKey(d)) || { n: 0, high: false, low: false };
+    a.n++;
+    if (r.Priority <= 1) a.high = true; else a.low = true;
+    agg.set(dayKey(d), a);
   }
+  const t = today();
+  const days = dates.map((d, i) => {
+    const a = agg.get(dayKey(d));
+    const cls = ['day'];
+    if (a?.high) cls.push('has-high'); else if (a?.low) cls.push('has-low');
+    if (d.getFullYear() * 12 + d.getMonth() !== majority) cls.push('dim');
+    if (sameDay(d, t)) cls.push('today');
+    const sel = cal.selected && sameDay(d, cal.selected.date);
+    if (sel) cls.push('selected');
+    return `<button class="${cls.join(' ')}" data-i="${i}" ${sel ? `style="--ring:${cal.selected.color}"` : ''}
+      aria-label="${d.toDateString()}${a ? `, ${plural(a.n, 'event')}` : ''}">
+      <span class="num">${d.getDate()}</span>${a ? `<span class="count">${a.n}</span>` : ''}</button>`;
+  }).join('');
 
-  const [date, time] = dateTime.split('T');
-  const timeWithSeconds = `${time}:00`;
-
-  try {
-    const response = await authFetch(API + '/add_reminder', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        Title: title,
-        Description: description,
-        Date: date,
-        Time: timeWithSeconds,
-        Priority: parseInt(priority, 10),
-        Key: key,
-        Link: '',
-      }),
-    });
-    if (response.ok) {
-      msg.textContent = 'Reminder added!';
-      document.getElementById('reminderForm').reset();
-      fetchReminders();
-    } else {
-      const data = await response.json();
-      msg.textContent = data.message || 'Failed to add reminder.';
+  // project bands: one segment per row, rounded only at the real start/end (ProjectBandDecoration)
+  let bands = '';
+  for (const band of cal.bands) {
+    for (let row = 0; row < 4; row++) {
+      let a = -1, b = -1;
+      for (let col = 0; col < 7; col++) {
+        const d = dates[row * 7 + col];
+        if (d >= band.start && d <= band.end) { if (a < 0) a = col; b = col; }
+      }
+      if (a < 0) continue;
+      const startsHere = sameDay(dates[row * 7 + a], band.start);
+      const endsHere = sameDay(dates[row * 7 + b], band.end);
+      const left = `calc(${a} * 100% / 7 + ${startsHere ? 4 : 0}px)`;
+      const right = `calc(${6 - b} * 100% / 7 + ${endsHere ? 4 : 0}px)`;
+      const radius = `${startsHere ? 3 : 0}px ${endsHere ? 3 : 0}px ${endsHere ? 3 : 0}px ${startsHere ? 3 : 0}px`;
+      bands += `<span class="band" style="--c:${band.color};left:${left};right:${right};top:${row * 52 + 38}px;border-radius:${radius}"></span>`;
     }
-  } catch (error) {
-    if (error.message !== 'Unauthorized') msg.textContent = 'Network error.';
   }
+
+  const title = cal.anchor.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  el.innerHTML = `
+    <div class="cal-head">
+      <button class="icon-btn" data-nav="-1" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z" fill="currentColor"/></svg></button>
+      <div class="cal-month">${title}</div>
+      <button class="icon-btn" data-nav="1" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z" fill="currentColor"/></svg></button>
+    </div>
+    <div class="cal-dow">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(s => `<span>${s}</span>`).join('')}</div>
+    <div class="cal-grid">${days}${bands}</div>`;
+
+  el.querySelectorAll('[data-nav]').forEach(btn => btn.onclick = () => {
+    const a = cal.anchor;
+    cal.anchor = new Date(a.getFullYear(), a.getMonth() + Number(btn.dataset.nav), 10);
+    renderCalendar(el, cal);
+  });
+  el.querySelectorAll('.day').forEach(btn => btn.onclick = () => {
+    const d = dates[Number(btn.dataset.i)];
+    // a day of a neighbouring month moves the calendar there
+    if (d.getMonth() !== cal.anchor.getMonth() || d.getFullYear() !== cal.anchor.getFullYear()) {
+      cal.anchor = d;
+      renderCalendar(el, cal);
+    }
+    cal.onDay?.(d);
+  });
+}
+
+// ---------- Cards ----------
+
+const LINK_SVG = '<svg viewBox="0 0 24 24"><path d="M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-1.9H7c-1.71,0 -3.1,-1.39 -3.1,-3.1zM8,13h8v-2H8v2zM17,7h-4v1.9h4c1.71,0 3.1,1.39 3.1,3.1s-1.39,3.1 -3.1,3.1h-4V17h4c2.76,0 5,-2.24 5,-5s-2.24,-5 -5,-5z" fill="currentColor"/></svg>';
+
+/**
+ * mode: 'list' (main list: projects are "X begins" cards, member events indented with their project),
+ *       'projects' (full project cards), 'project' (one project's events, all indented)
+ */
+function cardHtml(r, mode, ctx) {
+  const icon = iconFor(r);
+  const accent = accentFor(r, icon);
+  const compactProject = isProject(r) && mode === 'list';
+  const member = !isProject(r) && r.ParentId && mode === 'list';
+  const indented = member || mode === 'project';
+  const parentTitle = member ? ctx.projectTitles[r.ParentId] : null;
+
+  let when = compactTime(r.Time);
+  if (isProject(r) && mode === 'projects') {
+    const span = projectSpan(r);
+    if (span) when = `${shortDate(span[0])} – ${shortDate(span[1])}`;
+  }
+  const link = compactProject ? '' : safeLink(r.Link);
+  const cd = countdown(r.Time);
+  const print = cardPrint(icon, accent, hashCode(r.Id || ''));
+  const cls = ['card'];
+  if (indented) cls.push('indented');
+  if (ctx.selectedId === r.Id) cls.push('selected');
+
+  return `
+  <article class="${cls.join(' ')}" data-id="${esc(r.Id)}" style="--accent:${accent}">
+    <div class="bar"></div>
+    <div class="content" ${print ? `style='background-image:${print}'` : ''}>
+      <div class="body">
+        <div class="head">
+          <div class="text">
+            <div class="title">${esc(compactProject ? `${r.Title} begins` : r.Title)}</div>
+            ${!compactProject && r.Description ? `<div class="desc">${esc(r.Description)}</div>` : ''}
+            ${parentTitle ? `<div class="tag">↳ ${esc(parentTitle)}</div>` : ''}
+          </div>
+          ${icon ? `<span class="ctx-icon">${iconSvg(icon)}</span>` : ''}
+        </div>
+        <span class="date-pill ${r.Priority <= 1 && !isProject(r) ? 'high' : ''}">${esc(when)}</span>
+      </div>
+      ${link || cd ? `<div class="actions">
+        ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open link" data-stop>${LINK_SVG}</a>` : ''}
+        ${cd ? `<span class="countdown">${cd}</span>` : ''}
+      </div>` : ''}
+    </div>
+  </article>`;
+}
+
+// cards with a "──── Mon 11/30 ────" rule above each day's first card
+function listHtml(items, mode, ctx) {
+  let prev = null;
+  return items.map(r => {
+    const d = reminderDay(r);
+    let sep = '';
+    if (d && mode !== 'projects' && !sameDay(d, prev)) {
+      sep = `<div class="day-sep">${DOW[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}</div>`;
+      prev = d;
+    }
+    return sep + cardHtml(r, mode, ctx);
+  }).join('');
+}
+
+function scrollToCard(id) {
+  document.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---------- Pages ----------
+
+const state = {
+  period: 'current',        // current | 7 | 30
+  calendarShown: true,      // main list
+  projectCalendarShown: false,
+  selectedId: null,
+};
+
+function setHeader(title, { back = false, small = false, single = false } = {}) {
+  $('layout').classList.toggle('single', single);
+  $('pageTitle').textContent = title;
+  $('pageTitle').classList.toggle('small', small);
+  $('backBtn').hidden = !back;
+  document.title = back ? `${title} · Nudge` : 'Nudge';
+}
+
+function showLoading() {
+  $('list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+}
+
+function showError(error) {
+  if (error.message !== 'Unauthorized') $('list').innerHTML = '<p class="empty">Couldn\'t load your reminders.<br>Check your connection and reload.</p>';
+}
+
+async function getJson(path) {
+  const response = await authFetch(path);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+function bindCards(onCard) {
+  $('list').querySelectorAll('.card').forEach(card => {
+    card.onclick = e => { if (!e.target.closest('[data-stop]')) onCard(card.dataset.id); };
+  });
+}
+
+// The main list: calendar, period, every event; projects starting in the window as "begins" cards
+async function showMain() {
+  setHeader(`Today is ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`, { small: true });
+  $('summaryCard').hidden = true;
+  showLoading();
+  const cal = { anchor: today(), events: [], bands: [], selected: null };
+
+  const renderPills = () => {
+    $('pills').innerHTML = `
+      <button class="pill-btn" id="calToggle">${state.calendarShown ? 'Hide Calendar' : 'Show Calendar'}</button>
+      <select class="pill-btn" id="periodSelect" aria-label="Period">
+        <option value="current">Current</option><option value="7">Past 7 Days</option><option value="30">Past 30 Days</option>
+      </select>`;
+    $('periodSelect').value = state.period;
+    $('calToggle').onclick = () => { state.calendarShown = !state.calendarShown; $('calendar').hidden = !state.calendarShown; renderPills(); };
+    $('periodSelect').onchange = e => { state.period = e.target.value; showMain(); };
+  };
+  $('calendar').hidden = !state.calendarShown;
+  renderPills();
+
+  let all;
+  try {
+    const query = state.period === 'current' ? '' : `?include=${state.period}`;
+    all = ((await getJson('/reminders' + query)).reminders || []).sort((a, b) => a.Time.localeCompare(b.Time));
+  } catch (e) { return showError(e); }
+  if (location.hash.replace(/^#/, '') !== '' && location.hash !== '#/') return;   // navigated away meanwhile
+
+  // projects that began before the window are only drawn on the calendar, not listed
+  const cutoff = new Date(Date.now() - (state.period === 'current' ? 0 : Number(state.period)) * 86400000);
+  const items = all.filter(r => !isProject(r) || parseTime(r.Time) >= cutoff);
+  const projects = all.filter(isProject);
+  const ctx = { projectTitles: Object.fromEntries(projects.map(p => [p.Id, p.Title])), selectedId: state.selectedId };
+
+  cal.events = all;
+  cal.bands = projects.map(p => { const s = projectSpan(p); return s && { start: s[0], end: s[1], color: accentFor(p, iconFor(p)) }; }).filter(Boolean);
+  cal.onDay = d => {
+    const target = items.find(r => reminderDay(r) >= d);
+    if (target) scrollToCard(target.Id);
+  };
+
+  const render = () => {
+    $('list').innerHTML = items.length ? listHtml(items, 'list', ctx) : '<p class="empty">No reminders yet.<br>Add some from the Nudge app.</p>';
+    bindCards(id => {
+      const r = items.find(x => x.Id === id);
+      if (isProject(r)) { location.hash = `#/project/${encodeURIComponent(r.Id)}`; return; }
+      // select: thick bar on the card, its date ringed in the card's color
+      ctx.selectedId = state.selectedId = id;
+      const d = reminderDay(r);
+      cal.selected = { date: d, color: accentFor(r, iconFor(r)) };
+      cal.anchor = anchorToShow(d, cal.anchor);
+      renderCalendar($('calendar'), cal);
+      render();
+    });
+  };
+  renderCalendar($('calendar'), cal);
+  render();
+  // start at the first card from today on
+  const first = items.find(r => reminderDay(r) >= today());
+  if (first && items.indexOf(first) > 0) requestAnimationFrame(() => scrollToCard(first.Id));
+}
+
+// The Projects page: every project, newest first
+async function showProjects() {
+  setHeader('Projects', { back: true, single: true });
+  $('summaryCard').hidden = true;
+  $('calendar').hidden = true;
+  $('pills').innerHTML = '';
+  showLoading();
+  let projects;
+  try {
+    projects = ((await getJson('/reminders?kind=project')).reminders || []).sort((a, b) => b.Time.localeCompare(a.Time));
+  } catch (e) { return showError(e); }
+  $('list').innerHTML = projects.length ? listHtml(projects, 'projects', { projectTitles: {} })
+    : '<p class="empty">No projects yet.<br>Create one in the Nudge app.</p>';
+  bindCards(id => { location.hash = `#/project/${encodeURIComponent(id)}`; });
+}
+
+// One project: its summary (or its calendar, in the same spot), and its events
+async function showProject(id) {
+  setHeader('', { back: true });
+  $('summaryCard').hidden = true;
+  $('calendar').hidden = true;
+  $('pills').innerHTML = '';
+  showLoading();
+  let data;
+  try {
+    data = await getJson(`/reminders?parent=${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e.message === 'HTTP 404') { $('list').innerHTML = '<p class="empty">This project no longer exists.</p>'; return; }
+    return showError(e);
+  }
+  const project = data.project;
+  const events = (data.reminders || []).sort((a, b) => a.Time.localeCompare(b.Time));
+  setHeader(project.Title, { back: true });
+
+  const icon = iconFor(project);
+  const accent = accentFor(project, icon);
+  const span = projectSpan(project);
+  $('summaryCard').style.setProperty('--accent', accent);
+  $('summaryCard').innerHTML = `
+    <div class="bar"></div>
+    <div class="body">
+      <div class="head">
+        ${icon ? `<span class="ctx-icon">${iconSvg(icon)}</span>` : ''}
+        <div class="label">Summary</div>
+        ${span ? `<div class="status">${projectStatus(span[0], span[1])}</div>` : ''}
+      </div>
+      ${span ? `<span class="date-pill">${shortDate(span[0])} – ${shortDate(span[1])}  ·  ${plural(daysBetween(span[0], span[1]) + 1, 'day')}</span>` : ''}
+      ${project.Description ? `<div class="desc">${esc(project.Description)}</div>` : ''}
+      <div class="count">${events.length ? plural(events.length, 'event') : 'No events yet'}</div>
+    </div>`;
+
+  // today while the project is running, else its first day
+  const t = today();
+  const anchor = span && (t < span[0] || t > span[1]) ? span[0] : t;
+  const cal = {
+    anchor, events, selected: null,
+    bands: span ? [{ start: span[0], end: span[1], color: accent }] : [],
+    onDay: d => { const target = events.find(r => reminderDay(r) >= d); if (target) scrollToCard(target.Id); },
+  };
+  renderCalendar($('calendar'), cal);
+
+  const applyToggle = () => {
+    $('calendar').hidden = !state.projectCalendarShown;
+    $('summaryCard').hidden = state.projectCalendarShown;
+    $('calToggle').textContent = state.projectCalendarShown ? 'Show Summary' : 'Show Calendar';
+  };
+  $('pills').innerHTML = `<button class="pill-btn" id="calToggle"></button><button class="pill-btn" id="nextBtn">Scroll To Next</button>`;
+  $('calToggle').onclick = () => { state.projectCalendarShown = !state.projectCalendarShown; applyToggle(); };
+  $('nextBtn').onclick = () => {
+    const now = new Date();
+    const next = events.find(r => parseTime(r.Time) >= now);
+    if (next) scrollToCard(next.Id); else alert('No upcoming events');
+  };
+  applyToggle();
+
+  const ctx = { projectTitles: {}, selectedId: null };
+  const render = () => {
+    $('list').innerHTML = events.length ? listHtml(events, 'project', ctx) : '<p class="empty">No events in this project yet.</p>';
+    bindCards(eid => {
+      const r = events.find(x => x.Id === eid);
+      ctx.selectedId = eid;
+      cal.selected = { date: reminderDay(r), color: accentFor(r, iconFor(r)) };
+      cal.anchor = anchorToShow(cal.selected.date, cal.anchor);
+      renderCalendar($('calendar'), cal);
+      render();
+    });
+  };
+  render();
+}
+
+// ---------- Routing ----------
+
+function route() {
+  if (!getToken()) return showLogin();
+  window.scrollTo(0, 0);
+  const hash = location.hash.replace(/^#/, '');
+  const project = /^\/project\/(.+)$/.exec(hash);
+  if (project) showProject(decodeURIComponent(project[1]));
+  else if (hash === '/projects') showProjects();
+  else showMain();
+}
+
+$('backBtn').addEventListener('click', () => {
+  if (history.length > 1) history.back(); else location.hash = '#/';
 });
 
-// --- Reminder list ---
-
-function getTimeFromNow(dateString) {
-  const now = new Date();
-  const reminderDate = new Date(dateString);
-  const diffMs = reminderDate - now;
-  if (diffMs < 0) {
-    const h = Math.abs(diffMs) / (1000 * 60 * 60);
-    return h < 24 ? `${Math.floor(h)} hours ago` : `${Math.floor(h / 24)} days ago`;
-  } else {
-    const h = diffMs / (1000 * 60 * 60);
-    return h < 24 ? `in ${Math.ceil(h)} hours` : `in ${Math.ceil(h / 24)} days`;
-  }
+function startApp() {
+  $('loginView').hidden = true;
+  $('appView').hidden = false;
+  $('displayUsername').textContent = getUsername() || '';
+  route();
 }
 
-function getDayOfWeek(dateString) {
-  return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date(dateString));
-}
+window.addEventListener('hashchange', route);
+darkQuery.addEventListener('change', route);   // accents have day and night shades
 
-function fetchReminders() {
-  const container = document.getElementById('reminderContainer');
-  container.innerHTML = '<p>Loading...</p>';
-  authFetch(API + '/reminders')
-    .then(r => r.json())
-    .then(data => {
-      container.innerHTML = '';
-      const sorted = (data.reminders || []).sort((a, b) => new Date(a.Time) - new Date(b.Time));
-      if (sorted.length === 0) {
-        container.innerHTML = '<p>No reminders.</p>';
-        return;
-      }
-      sorted.forEach(reminder => {
-        const priority = priorityMap[reminder.Priority] || { label: 'Unknown', color: 'gray' };
-        const card = document.createElement('div');
-        card.classList.add('reminder-card');
-        card.innerHTML = `
-          <strong>${reminder.Title}</strong>
-          <p>
-            ${getDayOfWeek(reminder.Time)} &mdash; ${new Date(reminder.Time).toLocaleString()}
-            (${getTimeFromNow(reminder.Time)})
-          </p>
-          <p>${reminder.Description}</p>
-          <span class="priority-badge" style="background-color: ${priority.color}">
-            ${priority.label}
-          </span>
-        `;
-        container.appendChild(card);
-      });
-    })
-    .catch(error => {
-      if (error.message !== 'Unauthorized') {
-        container.innerHTML = '<p>Failed to load reminders.</p>';
-      }
-    });
-}
-
-// --- Init ---
-
-window.onload = function() {
-  const token = getToken();
-  const username = getUsername();
-  if (token && username) {
-    showApp(username);
-  } else {
-    showLogin();
-  }
-};
+if (getToken()) startApp(); else showLogin();

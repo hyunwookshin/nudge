@@ -4,69 +4,63 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nudge</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="logo.webp">
+  <link rel="stylesheet" href="app.css?v=20261129">
 </head>
 <body>
-  <div class="container">
 
-    <!-- Login Section -->
-    <div id="loginSection">
-      <h2>Nudge</h2>
-      <form id="loginForm">
-        <label for="loginUsername">Username:</label>
-        <input type="text" id="loginUsername" autocomplete="username" required>
-        <label for="loginPassword">Password:</label>
-        <input type="password" id="loginPassword" autocomplete="current-password" required>
-        <button type="submit">Log In</button>
-      </form>
-      <p id="loginResponse"></p>
-      <p class="legal-links">
-        <a href="terms.html">Terms of Service</a> &middot; <a href="privacy.html">Privacy Policy</a>
-      </p>
-    </div>
+  <!-- Login -->
+  <main id="loginView" class="auth" hidden>
+    <img class="auth-logo" src="logo.webp" alt="">
+    <h1 class="auth-title">Nudge</h1>
+    <p class="auth-tagline">All your reminders in one app.</p>
+    <form id="loginForm" class="auth-card">
+      <label for="loginUsername">Username</label>
+      <input type="text" id="loginUsername" autocomplete="username" required>
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" autocomplete="current-password" required>
+      <button type="submit" class="btn-primary">Log in</button>
+      <p class="auth-legal">By logging in you agree to the <a href="terms.html">Terms of Service</a> and <a href="privacy.html">Privacy Policy</a></p>
+      <p id="loginResponse" class="auth-error"></p>
+    </form>
+  </main>
 
-    <!-- App Section (hidden until logged in) -->
-    <div id="appSection" style="display:none">
-      <div class="app-header">
-        <h2>Nudge &mdash; <span id="displayUsername"></span></h2>
-        <div class="header-actions">
-          <button id="logoutBtn" class="secondary-btn">Log Out</button>
-          <button id="deleteAccountBtn" class="danger-btn">Delete Account</button>
+  <!-- App -->
+  <div id="appView" class="app" hidden>
+    <header class="topbar">
+      <button id="backBtn" class="icon-btn" aria-label="Back" hidden>
+        <svg viewBox="0 0 24 24"><path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" fill="currentColor"/></svg>
+      </button>
+      <h1 id="pageTitle" class="page-title"></h1>
+      <div class="menu-wrap">
+        <button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="true">
+          <svg viewBox="0 0 24 24"><path d="M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" fill="currentColor"/></svg>
+        </button>
+        <div id="menu" class="menu" hidden>
+          <a href="#/">Reminders</a>
+          <a href="#/projects">Projects</a>
+          <hr>
+          <div class="menu-user">Signed in as <strong id="displayUsername"></strong></div>
+          <button id="logoutBtn">Log out</button>
+          <button id="deleteAccountBtn" class="danger">Delete account</button>
         </div>
       </div>
+    </header>
 
-      <div class="app-banner">
-        <p>For the full experience — adding, editing, and managing reminders — download <strong>Nudge</strong> on Android.</p>
-        <a class="app-store-btn" href="#">Get it on Google Play</a>
-      </div>
-
-      <div style="display:none">
-        <h3>Add Reminder</h3>
-        <form id="reminderForm">
-          <label for="title">Title:</label>
-          <input type="text" id="title" required>
-          <label for="description">Description:</label>
-          <textarea id="description" required></textarea>
-          <label for="dateTime">Date &amp; Time:</label>
-          <input type="datetime-local" id="dateTime" required>
-          <label for="priority">Priority:</label>
-          <select id="priority" required>
-            <option value="1">High</option>
-            <option value="2">Medium</option>
-            <option value="3">Low</option>
-          </select>
-          <label for="key">Key:</label>
-          <input type="password" id="key" required>
-          <button type="submit">Add Reminder</button>
-        </form>
-        <p id="response"></p>
-      </div>
-
-      <h3>Your Reminders</h3>
-      <div id="reminderContainer"></div>
+    <div id="layout" class="layout">
+      <aside class="side">
+        <div id="summaryCard" class="summary" hidden></div>
+        <section id="calendar" class="cal"></section>
+        <div id="pills" class="pills"></div>
+        <p class="app-note">To add or edit reminders, use <strong>Nudge</strong> on Android.</p>
+      </aside>
+      <main class="list-col">
+        <div id="list" class="list" aria-live="polite"></div>
+      </main>
     </div>
-
   </div>
-  <script src="script.js"></script>
+
+  <script src="icons.js?v=20261129"></script>
+  <script src="script.js?v=20261129"></script>
 </body>
 </html>
