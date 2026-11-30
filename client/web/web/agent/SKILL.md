@@ -12,6 +12,11 @@ anything else in their account.
 
 ## Connecting
 
+If your app supports MCP connectors, it can use `https://dock2.hyunwookshin.com/mcp/<project token>`
+instead (or `/mcp` with the header below): the same actions as tools, with these rules built in.
+Otherwise, call the REST endpoints below.
+
+
 - Base URL: `https://dock2.hyunwookshin.com`
 - Every request: `Authorization: Bearer <project token>` (the token starts with `nudge_pt_`)
 - Bodies are JSON (`Content-Type: application/json`). Errors come back as `{"error": "..."}`.

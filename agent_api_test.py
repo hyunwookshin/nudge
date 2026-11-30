@@ -348,6 +348,73 @@ class AgentApiTest(unittest.TestCase):
         self.assertFalse(self.client.get("/agent/dashboard_token", headers=self.session).json["Active"])
 
 
+    # MCP ----------------------------------------------------------------
+
+    def rpc(self, method, params=None, token=None, url_token=None, msg_id=1):
+        body = {"jsonrpc": "2.0", "method": method, **({"id": msg_id} if msg_id is not None else {}),
+                **({"params": params} if params is not None else {})}
+        headers = {"Accept": "application/json, text/event-stream"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return self.client.post(f"/mcp/{url_token}" if url_token else "/mcp", json=body, headers=headers)
+
+    def call(self, name, args, **kw):
+        r = self.rpc("tools/call", {"name": name, "arguments": args}, **kw)
+        self.assertEqual(r.status_code, 200, r.json)
+        return r.json["result"]
+
+    def test_mcp_handshake_with_header_or_url_token(self):
+        token = self.issue()["Authorization"].split()[1]
+        for kw in ({"token": token}, {"url_token": token}):
+            r = self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                        "clientInfo": {"name": "test", "version": "1"}}, **kw)
+            self.assertEqual(r.status_code, 200, r.json)
+            res = r.json["result"]
+            self.assertEqual(res["protocolVersion"], "2025-06-18")
+            self.assertIn("tools", res["capabilities"])
+            self.assertIn("timezone", res["instructions"])
+            self.assertEqual(self.rpc("notifications/initialized", msg_id=None, **kw).status_code, 202)
+            names = [t["name"] for t in self.rpc("tools/list", **kw).json["result"]["tools"]]
+            self.assertEqual(names, ["get_project", "add_event", "edit_event", "delete_event", "update_project"])
+        r = self.rpc("initialize", {"protocolVersion": "1999-01-01"}, token=token)
+        self.assertEqual(r.json["result"]["protocolVersion"], "2025-06-18")      # falls back to a supported one
+
+    def test_mcp_tools_work_like_rest(self):
+        token = self.issue()["Authorization"].split()[1]
+        data = self.call("get_project", {}, url_token=token)
+        self.assertFalse(data["isError"])
+        self.assertEqual(data["structuredContent"]["project"]["title"], "Folsom trip")
+        added = self.call("add_event", {"title": "Hotel", "date": day(2), "time": "15:00",
+                                        "timezone": "America/Los_Angeles", "link": "https://hotel.example"},
+                          url_token=token)
+        self.assertFalse(added["isError"], added)
+        eid = added["structuredContent"]["event"]["id"]
+        edited = self.call("edit_event", {"event_id": eid, "description": "conf 123"}, token=token)
+        self.assertEqual(edited["structuredContent"]["event"]["description"], "conf 123")
+        bad = self.call("add_event", {"title": "x", "date": day(20), "time": "10:00"}, token=token)
+        self.assertTrue(bad["isError"])
+        self.assertIn("within the project", bad["content"][0]["text"])
+        mine = self.call("delete_event", {"event_id": self.mine}, token=token)
+        self.assertTrue(mine["isError"])                                          # user-made: refused
+        self.assertFalse(self.call("delete_event", {"event_id": eid}, token=token)["isError"])
+        self.assertFalse(self.call("update_project", {"description": "via MCP"}, token=token)["isError"])
+        changes = self.client.get(f"/agent/changes?project={self.project}", headers=self.session).json["Changes"]
+        self.assertEqual([c["Action"] for c in changes], ["modify_project", "delete", "edit", "add"])
+        self.assertIn("error", self.rpc("tools/call", {"name": "drop_tables", "arguments": {}}, token=token).json)
+        self.assertEqual(self.rpc("resources/list", token=token).json["error"]["code"], -32601)
+
+    def test_mcp_scope_and_auth(self):
+        dash = self.dashboard()["Authorization"].split()[1]
+        names = [t["name"] for t in self.rpc("tools/list", token=dash).json["result"]["tools"]]
+        self.assertEqual(names, ["get_upcoming_events"])
+        self.assertIn("events", self.call("get_upcoming_events", {}, token=dash)["structuredContent"])
+        self.assertIn("error", self.rpc("tools/call", {"name": "add_event", "arguments": {}}, token=dash).json)
+        self.assertEqual(self.rpc("tools/list").status_code, 401)
+        self.assertEqual(self.rpc("tools/list", url_token="nudge_pt_nope").status_code, 401)
+        self.assertEqual(self.client.get("/mcp").status_code, 405)
+        self.assertEqual(self.client.post("/mcp", json={"hello": 1}).status_code, 400)
+
+
 if __name__ == "__main__":
     try:
         unittest.main()

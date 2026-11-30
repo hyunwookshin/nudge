@@ -54,6 +54,7 @@ class ConnectAgentSheet(
     private val warning = view.findViewById<TextView>(R.id.agentWarning)
     private val create = view.findViewById<MaterialButton>(R.id.agentCreate)
     private val shareRow = view.findViewById<View>(R.id.agentShareRow)
+    private val copyMcp = view.findViewById<View>(R.id.agentCopyMcp)
     private val manageRow = view.findViewById<View>(R.id.agentManageRow)
     private val error = view.findViewById<TextView>(R.id.agentError)
     private val changesHeader = view.findViewById<View>(R.id.agentChangesHeader)
@@ -99,6 +100,7 @@ class ConnectAgentSheet(
         }
         view.findViewById<View>(R.id.agentCopy).setOnClickListener { copyPrompt() }
         view.findViewById<View>(R.id.agentShare).setOnClickListener { sharePrompt() }
+        copyMcp.setOnClickListener { copySensitive("Nudge connector URL", mcpUrl) }
 
         dialog.setContentView(view)
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
@@ -169,6 +171,7 @@ class ConnectAgentSheet(
         prompt.visibility = View.GONE
         warning.visibility = View.GONE
         shareRow.visibility = View.GONE
+        copyMcp.visibility = View.GONE
         if (s.Active) {
             val used = s.LastUsedAt?.takeIf { it.isNotBlank() }?.let { "last used ${friendly(it)}" } ?: "not used yet"
             status.text = SpannableStringBuilder().apply {
@@ -187,17 +190,21 @@ class ConnectAgentSheet(
     }
 
     private var freshPrompt = ""
+    private var mcpUrl = ""
 
     private fun showFreshToken(t: AgentTokenResponse) {
         freshPrompt = promptText(t.Token, t.ExpiresAt)
+        mcpUrl = "${ApiClient.BASE_URL}/mcp/${t.Token}"
         prompt.text = freshPrompt
         prompt.visibility = View.VISIBLE
-        warning.text = "Share or paste this into ChatGPT, Claude or another assistant. It's shown only once: " +
+        warning.text = "Share or paste this into ChatGPT, Claude or another assistant, or add Nudge to it as a " +
+            "connector with the URL below. It's shown only once: " +
             "anyone with it can add and change events in this project until ${friendly(t.ExpiresAt)}."
         warning.visibility = View.VISIBLE
         status.visibility = View.GONE
         create.visibility = View.GONE
         shareRow.visibility = View.VISIBLE
+        copyMcp.visibility = View.VISIBLE
         manageRow.visibility = View.VISIBLE
         view.findViewById<View>(R.id.agentNew).visibility = View.GONE
     }
@@ -253,8 +260,10 @@ class ConnectAgentSheet(
 
     // ---------------------------------------------------------------- sharing
 
-    private fun copyPrompt() {
-        val clip = ClipData.newPlainText("Nudge agent prompt", freshPrompt).apply {
+    private fun copyPrompt() = copySensitive("Nudge agent prompt", freshPrompt)
+
+    private fun copySensitive(label: String, text: String) {
+        val clip = ClipData.newPlainText(label, text).apply {
             // keeps the token out of the clipboard preview (Android 13+)
             description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }

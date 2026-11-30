@@ -129,6 +129,20 @@
                 app:strokeColor="@color/colorTextPrimary" />
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/agentCopyMcp"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:minHeight="48dp"
+            android:text="Copy connector URL (MCP)"
+            android:textAllCaps="false"
+            android:textColor="@color/colorTextPrimary"
+            android:visibility="gone"
+            app:cornerRadius="24dp"
+            app:strokeColor="@color/colorTextPrimary" />
+
         <LinearLayout
             android:id="@+id/agentManageRow"
             android:layout_width="match_parent"

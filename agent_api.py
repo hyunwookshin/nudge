@@ -206,29 +206,41 @@ def require_token(scope):
     return decorator
 
 
+def authenticate(raw_token, scope=None):
+    """Checks a token (rate limit, usable, scope if given) and sets g for the handlers.
+    Returns (scope of the token, None) or (None, (error message, HTTP status, retry-after))."""
+    token_sha = pt.sha256_hex(raw_token.strip())
+    allowed, wait = limiter.allow(token_sha)
+    if not allowed:
+        return None, (f"Too many requests; retry in {wait} seconds", 429, wait)
+    cfg = _deps["load_config"]()
+    store = _deps["token_store"](cfg)
+    rec = store.find_token(token_sha)
+    now = pt.utc_now()
+    if not pt.is_usable(rec, now) or (scope and pt.scope_of(rec) != scope):
+        kind = "project" if scope == pt.SCOPE_PROJECT else "dashboard" if scope else "Nudge"
+        return None, (f"This {kind} token is invalid, expired or revoked. Ask the user for a new one.", 401, 0)
+    last = pt.parse(rec.get("last_used_at"))
+    if last is None or now - last > timedelta(minutes=1):
+        store.touch(token_sha, pt.fmt(now))
+    g.username, g.project_id, g.token_sha = rec["username"], rec["project_id"], token_sha
+    g.cfg, g.store = cfg, store
+    return pt.scope_of(rec), None
+
+
 def _token_wrapper(fn, scope, kind):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
         if not header.startswith("Bearer "):
             return error(f"Missing 'Authorization: Bearer <{kind} token>' header", 401)
-        token_sha = pt.sha256_hex(header[len("Bearer "):].strip())
-        allowed, wait = limiter.allow(token_sha)
-        if not allowed:
-            resp, status = error(f"Too many requests; retry in {wait} seconds", 429)
-            resp.headers["Retry-After"] = str(wait)
+        _, failure = authenticate(header[len("Bearer "):], scope)
+        if failure:
+            message, status, wait = failure
+            resp, status = error(message, status)
+            if wait:
+                resp.headers["Retry-After"] = str(wait)
             return resp, status
-        cfg = _deps["load_config"]()
-        store = _deps["token_store"](cfg)
-        rec = store.find_token(token_sha)
-        now = pt.utc_now()
-        if not pt.is_usable(rec, now) or pt.scope_of(rec) != scope:
-            return error(f"This {kind} token is invalid, expired or revoked. Ask the user for a new one.", 401)
-        last = pt.parse(rec.get("last_used_at"))
-        if last is None or now - last > timedelta(minutes=1):
-            store.touch(token_sha, pt.fmt(now))
-        g.username, g.project_id, g.token_sha = rec["username"], rec["project_id"], token_sha
-        g.cfg, g.store = cfg, store
         return fn(*args, **kwargs)
     return wrapper
 
@@ -256,8 +268,8 @@ def show_project():
 
 @bp.route("/agent/v1/project", methods=["PATCH"])
 @require_token(pt.SCOPE_PROJECT)
-def modify_project():
-    data = request.get_json(silent=True) or {}
+def modify_project(data=None):
+    data = (request.get_json(silent=True) or {}) if data is None else data
     unknown = set(data) - {"description", "end_date"}
     if unknown:
         return error(f"Only 'description' and 'end_date' can be changed (got {', '.join(sorted(unknown))})", 400)
@@ -336,8 +348,9 @@ def event_fields(data, creating):
 
 @bp.route("/agent/v1/events", methods=["POST"])
 @require_token(pt.SCOPE_PROJECT)
-def add_event():
-    fields, err = event_fields(request.get_json(silent=True) or {}, creating=True)
+def add_event(data=None):
+    data = (request.get_json(silent=True) or {}) if data is None else data
+    fields, err = event_fields(data, creating=True)
     if err:
         return error(err, 400)
     with _user_locks[g.username]:
@@ -371,8 +384,9 @@ def find_member(reminders, event_id):
 
 @bp.route("/agent/v1/events/<event_id>", methods=["PATCH"])
 @require_token(pt.SCOPE_PROJECT)
-def edit_event(event_id):
-    fields, err = event_fields(request.get_json(silent=True) or {}, creating=False)
+def edit_event(event_id, data=None):
+    data = (request.get_json(silent=True) or {}) if data is None else data
+    fields, err = event_fields(data, creating=False)
     if err:
         return error(err, 400)
     if not fields:

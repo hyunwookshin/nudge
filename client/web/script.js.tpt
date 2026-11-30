@@ -473,7 +473,10 @@ async function renderAgentPanel(project, accent, fresh = null) {
       <div class="prompt-box" id="promptBox">${esc(agentPrompt(fresh.Token, fresh.ExpiresAt))}</div>
       <p class="warn">Paste this into ChatGPT, Claude or another assistant. It's shown only once: anyone with it
         can add and change events in this project until ${esc(friendlyTime(fresh.ExpiresAt))}.</p>
-      <div class="row"><button class="btn-small primary" id="copyPrompt">Copy</button>
+      <div class="row"><button class="btn-small primary" id="copyPrompt">Copy</button></div>
+      <p class="sub-label">Or add Nudge as a connector (MCP) in Claude, ChatGPT or Gemini with this URL:</p>
+      <div class="prompt-box" id="mcpBox">${esc(`${API || location.origin}/mcp/${fresh.Token}`)}</div>
+      <div class="row"><button class="btn-small primary" id="copyMcp">Copy URL</button>
         <button class="btn-small danger" id="revokeToken">Revoke</button></div>`;
   } else if (status.Active) {
     const used = status.LastUsedAt ? `last used ${esc(friendlyTime(status.LastUsedAt))}` : 'not used yet';
@@ -506,6 +509,10 @@ async function renderAgentPanel(project, accent, fresh = null) {
   $('revokeToken')?.addEventListener('click', async () => {
     if (!confirm('Revoke the token? Agents using it lose access right away.')) return;
     try { await postJson('/agent/token/revoke', { ProjectId: project.Id }); renderAgentPanel(project, accent); } catch (e) { fail(e); }
+  });
+  $('copyMcp')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('mcpBox').textContent); $('copyMcp').textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($('mcpBox')); }
   });
   $('copyPrompt')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('promptBox').textContent); $('copyPrompt').textContent = 'Copied'; }

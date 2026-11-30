@@ -50,6 +50,20 @@ and the check-in to your trip, instead of copying the details over yourself.
 4. The events show up in the app. The project page lists every change the agent made, with
    **Undo**, and **Revoke** cuts the token off immediately.
 
+### MCP (Claude, ChatGPT, Gemini connectors)
+
+Chat apps add tools as MCP servers. Nudge has one at `/mcp` (streamable HTTP, JSON replies), with
+the same rules as the REST API. Pass the token either way:
+
+- `https://<hostname>/mcp/<token>`: for connector settings that only take a URL (Claude.ai,
+  ChatGPT). The web client shows this URL next to the prompt when you create a token.
+- `https://<hostname>/mcp` with `Authorization: Bearer <token>`: for clients that can send headers
+  (Claude Code, Claude Desktop, Gemini CLI).
+
+A project token gets `get_project`, `add_event`, `edit_event`, `delete_event` and
+`update_project`, plus instructions with the rules from SKILL.md. The general API token only gets
+`get_upcoming_events`. The code is `mcp_api.py`; it calls the same handlers as the REST endpoints.
+
 ### What a token can and can't do
 
 - It works on **one project**: it can't see or change anything else in your account, and it isn't
@@ -276,6 +290,12 @@ This requires the following nginx settings:
      }
      # Agent API and its token management
      location /agent/ {
+         proxy_pass http://127.0.0.1:5000;
+         proxy_set_header X-Real-IP $remote_addr;
+     }
+     # MCP for chat apps; /mcp/<token> carries the token in the path, so don't log it
+     location ^~ /mcp {
+         access_log off;
          proxy_pass http://127.0.0.1:5000;
          proxy_set_header X-Real-IP $remote_addr;
      }

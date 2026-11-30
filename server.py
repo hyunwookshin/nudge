@@ -17,6 +17,7 @@ from data import mysqldatasource
 from auth import auth
 from auth import project_tokens
 import agent_api
+import mcp_api
 
 app = Flask(__name__)
 
@@ -565,6 +566,7 @@ def token_store(cfg):
 
 agent_api.init(load_config, make_datasource, token_store, unpack_repeating)
 app.register_blueprint(agent_api.bp)
+app.register_blueprint(mcp_api.bp)
 
 if __name__ == "__main__":
     # app.run(debug=True)
