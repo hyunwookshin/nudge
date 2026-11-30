@@ -152,10 +152,10 @@ The apps manage tokens with the usual login session:
 | `GET /agent/changes?project=<id>` | Changes made by agents, newest first |
 | `POST /agent/changes/undo` `{Id}` | Undo one change |
 
-### Home dashboard token
+### API Token (General)
 
-For a home display that only needs to know what's coming up, the web client's main page has a
-**Home dashboard** card. It creates one read-only token per account (`nudge_rt_…`, valid about
+For an app that only needs to know what's coming up (a dashboard, a notifier), the web client's
+main page has an **API Token (General)** card. It creates one read-only token per account (`nudge_rt_…`, valid about
 6 months; a new one replaces the old) that works on a single endpoint:
 
 ```

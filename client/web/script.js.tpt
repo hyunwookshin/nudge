@@ -516,7 +516,7 @@ async function renderAgentPanel(project, accent, fresh = null) {
   }));
 }
 
-// ---------- Home dashboard (main page): one read-only token per account ----------
+// ---------- API Token (General), main page: one read-only token per account ----------
 
 const DASHBOARD_ACCENT = ['#0B6B6B', '#4FB3B3'];
 
@@ -529,7 +529,7 @@ async function renderDashboardPanel(fresh = null) {
     status = await getJson('/agent/dashboard_token');
   } catch (e) {
     if (e.message === 'Unauthorized') return;
-    panel.innerHTML = '<h2>Home dashboard</h2><p class="hint">Dashboard access isn\'t available right now.</p>';
+    panel.innerHTML = '<h2>API Token (General)</h2><p class="hint">API tokens aren\'t available right now.</p>';
     return;
   }
   const url = `${API || location.origin}/agent/v1/upcoming`;
@@ -551,8 +551,8 @@ async function renderDashboardPanel(fresh = null) {
     body = `<div class="row"><button class="btn-small primary" id="dashNew">Create token</button></div>`;
   }
   panel.innerHTML = `
-    <h2>Home dashboard</h2>
-    <p class="hint">A read-only token for a home display. It can only list the titles and times of your
+    <h2>API Token (General)</h2>
+    <p class="hint">A read-only token for other apps. It can only list the titles and times of your
       events in the next 48 hours, and lasts about 6 months.</p>
     ${body}
     <div class="err" id="dashErr"></div>`;
@@ -563,7 +563,7 @@ async function renderDashboardPanel(fresh = null) {
     try { renderDashboardPanel(await postJson('/agent/dashboard_token', {})); } catch (e) { fail(e); }
   });
   $('dashRevoke')?.addEventListener('click', async () => {
-    if (!confirm('Revoke the dashboard token? The dashboard stops updating right away.')) return;
+    if (!confirm('Revoke the API token? Apps using it stop working right away.')) return;
     try { await postJson('/agent/dashboard_token/revoke', {}); renderDashboardPanel(); } catch (e) { fail(e); }
   });
   $('dashCopy')?.addEventListener('click', async () => {
