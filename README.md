@@ -64,6 +64,12 @@ A project token gets `get_project`, `add_event`, `edit_event`, `delete_event` an
 `update_project`, plus instructions with the rules from SKILL.md. The general API token only gets
 `get_upcoming_events`. The code is `mcp_api.py`; it calls the same handlers as the REST endpoints.
 
+Nudge as a custom connector in Claude: it reads the project, adds an event, and the change shows up
+on the project page with Undo:
+
+<img src="https://github.com/hyunwookshin/nudge/blob/main/images/mcp_demo.png?raw=true" alt="Claude chat: asked about the Nudge project, it lists the project's dates, status and timezone, then adds a Pizza Day event on Friday at noon" width="560"/>
+<img src="https://github.com/hyunwookshin/nudge/blob/main/images/mcp_demo_confirmation.png?raw=true" alt="Nudge web project page: the Pizza Day event, and under Changes by agents the entry Added Pizza Day with an Undo button" width="560"/>
+
 ### What a token can and can't do
 
 - It works on **one project**: it can't see or change anything else in your account, and it isn't
