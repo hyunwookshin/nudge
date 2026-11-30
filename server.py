@@ -563,7 +563,7 @@ def token_store(cfg):
             lambda: mysqldatasource._connect(cfg.getMySQLUser(), cfg.getMySQLPassword()))
     return project_tokens.YamlTokenStore(cfg.getStorePath())
 
-agent_api.init(load_config, make_datasource, token_store)
+agent_api.init(load_config, make_datasource, token_store, unpack_repeating)
 app.register_blueprint(agent_api.bp)
 
 if __name__ == "__main__":

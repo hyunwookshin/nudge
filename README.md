@@ -152,6 +152,22 @@ The apps manage tokens with the usual login session:
 | `GET /agent/changes?project=<id>` | Changes made by agents, newest first |
 | `POST /agent/changes/undo` `{Id}` | Undo one change |
 
+### Home dashboard token
+
+For a home display that only needs to know what's coming up, the web client's main page has a
+**Home dashboard** card. It creates one read-only token per account (`nudge_rt_…`, valid about
+6 months; a new one replaces the old) that works on a single endpoint:
+
+```
+curl -H "Authorization: Bearer nudge_rt_..." https://<hostname>/agent/v1/upcoming
+→ {"timezone": "US/Pacific", "events": [{"title": "Dentist", "date": "2026-11-30", "time": "12:00"}]}
+```
+
+It lists the events in the next 48 hours (repeating ones included) with only their title, date and
+time: no notes, links or ids, and it can't change anything. Project tokens and dashboard tokens
+aren't accepted by each other's endpoints. The website manages it with `POST /agent/dashboard_token`,
+`GET /agent/dashboard_token` and `POST /agent/dashboard_token/revoke`.
+
 Tokens and the change log are stored with the data: MySQL tables `project_tokens` and
 `project_changes` (created on first use, see `data/create_tables.sh`), or YAML files in the store
 directory for the YAML backend. The code is in `agent_api.py` and `auth/project_tokens.py`; tests

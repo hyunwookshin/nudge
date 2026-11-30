@@ -111,8 +111,20 @@ class MySQLStoreTest(unittest.TestCase):
         pt.MySQLTokenStore._schema_ready = True
         self.store = pt.MySQLTokenStore(lambda: self.conn)
 
+    def test_scope_column_added_to_old_tables(self):
+        pt.MySQLTokenStore._schema_ready = False
+        self.cur.fetchone.return_value = {"n": 0}
+        self.store.touch("a" * 64, "2026-12-01 00:00:00")
+        sqls = [c[0][0] for c in self.cur.execute.call_args_list]
+        self.assertTrue(any("ALTER TABLE project_tokens ADD COLUMN scope" in q for q in sqls))
+
+    def test_scope_defaults_to_project(self):
+        self.assertEqual(pt.scope_of(token_rec()), "project")
+        self.assertEqual(pt.scope_of(dict(token_rec(), scope="upcoming")), "upcoming")
+
     def test_tables_created_once_on_first_use(self):
         pt.MySQLTokenStore._schema_ready = False
+        self.cur.fetchone.return_value = {"n": 1}
         self.store.touch("a" * 64, "2026-12-01 00:00:00")
         self.store.touch("a" * 64, "2026-12-01 00:00:00")
         sqls = [c[0][0] for c in self.cur.execute.call_args_list]

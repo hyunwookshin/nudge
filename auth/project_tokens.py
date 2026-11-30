@@ -15,13 +15,20 @@ from datetime import datetime, timedelta, timezone
 import yaml
 
 TOKEN_PREFIX = "nudge_pt_"
+DASHBOARD_PREFIX = "nudge_rt_"
 MAX_LIFETIME = timedelta(days=14)
+DASHBOARD_LIFETIME = timedelta(days=183)   # about 6 months
+
+# A project token works on one project. A dashboard token (one per account, project_id "") can
+# only list the titles and times of the next 48 hours of events.
+SCOPE_PROJECT = "project"
+SCOPE_UPCOMING = "upcoming"
 TIME_FMT = "%Y-%m-%d %H:%M:%S"   # naive UTC strings, like the reminders table
 
 
-def new_token():
+def new_token(prefix=TOKEN_PREFIX):
     """(raw token shown to the user once, its sha256 to store)"""
-    raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    raw = prefix + secrets.token_urlsafe(32)
     return raw, sha256_hex(raw)
 
 
@@ -57,6 +64,10 @@ def expiry_for(now, project_end_day, tz):
 
 def is_usable(rec, now):
     return rec is not None and not rec.get("revoked_at") and parse(rec["expires_at"]) > now
+
+
+def scope_of(rec):
+    return rec.get("scope") or SCOPE_PROJECT   # tokens from before scopes are project tokens
 
 
 class RateLimiter:
@@ -174,7 +185,8 @@ class YamlTokenStore:
 class MySQLTokenStore:
     """Tables project_tokens / project_changes (see data/create_tables.sh)."""
 
-    TOKEN_COLS = ("token_sha256", "username", "project_id", "created_at", "expires_at", "revoked_at", "last_used_at")
+    TOKEN_COLS = ("token_sha256", "username", "project_id", "created_at", "expires_at", "revoked_at",
+                  "last_used_at", "scope")
     CHANGE_COLS = ("id", "username", "project_id", "token_sha256", "event_id", "action", "summary",
                    "before_json", "created_at", "undone_at")
 
@@ -183,7 +195,7 @@ class MySQLTokenStore:
         """CREATE TABLE IF NOT EXISTS project_tokens (
             token_sha256 CHAR(64) NOT NULL, username VARCHAR(255) NOT NULL, project_id VARCHAR(32) NOT NULL,
             created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, revoked_at DATETIME NULL,
-            last_used_at DATETIME NULL,
+            last_used_at DATETIME NULL, scope VARCHAR(16) NOT NULL DEFAULT 'project',
             PRIMARY KEY (token_sha256), INDEX idx_project (username, project_id))""",
         """CREATE TABLE IF NOT EXISTS project_changes (
             id CHAR(32) NOT NULL, username VARCHAR(255) NOT NULL, project_id VARCHAR(32) NOT NULL,
@@ -209,6 +221,11 @@ class MySQLTokenStore:
                 with conn.cursor() as cur:
                     for sql in self.SCHEMA:
                         cur.execute(sql)
+                    # tables created before dashboard tokens existed have no scope column
+                    cur.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                                "AND TABLE_NAME = 'project_tokens' AND COLUMN_NAME = 'scope'")
+                    if not cur.fetchone()["n"]:
+                        cur.execute("ALTER TABLE project_tokens ADD COLUMN scope VARCHAR(16) NOT NULL DEFAULT 'project'")
                 conn.commit()
             finally:
                 conn.close()

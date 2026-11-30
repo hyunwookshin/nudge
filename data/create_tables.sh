@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS project_tokens (
     expires_at   DATETIME     NOT NULL,
     revoked_at   DATETIME     NULL,
     last_used_at DATETIME     NULL,
+    scope        VARCHAR(16)  NOT NULL DEFAULT 'project',   -- 'project', or 'upcoming' (dashboard)
 
     PRIMARY KEY (token_sha256),
     INDEX idx_project (username, project_id)

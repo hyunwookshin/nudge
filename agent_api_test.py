@@ -286,6 +286,68 @@ class AgentApiTest(unittest.TestCase):
         self.assertEqual(self.client.get("/agent/v1/project", headers=agent).status_code, 401)
 
 
+    # home dashboard ---------------------------------------------------
+
+    def dashboard(self):
+        r = self.client.post("/agent/dashboard_token", headers=self.session)
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertTrue(r.json["Token"].startswith("nudge_rt_"))
+        return {"Authorization": f"Bearer {r.json['Token']}"}
+
+    def at(self, hours):
+        t = datetime.now(TZ) + timedelta(hours=hours)
+        return {"Date": t.date().isoformat(), "Time": t.strftime("%H:%M:00")}
+
+    def test_upcoming_lists_next_48_hours_titles_only(self):
+        self.add(Title="Soon", Description="secret notes", Link="https://x.example", **self.at(2))
+        self.add(Title="Almost two days", Description="", **self.at(47))
+        self.add(Title="Too far", Description="", **self.at(50))
+        self.add(Title="Already past", Description="", **self.at(-3))
+        self.add(Title="Daily pill", Description="", Repeat=1, **self.at(-23.5))   # next occurrence in ~30 min
+        r = self.client.get("/agent/v1/upcoming", headers=self.dashboard())
+        self.assertEqual(r.status_code, 200, r.json)
+        titles = [e["title"] for e in r.json["events"]]
+        self.assertIn("Soon", titles)
+        self.assertIn("Almost two days", titles)
+        self.assertIn("Daily pill", titles)
+        self.assertNotIn("Too far", titles)
+        self.assertNotIn("Already past", titles)
+        self.assertNotIn("Folsom trip", titles)                            # projects aren't events
+        self.assertEqual(titles.count("Daily pill"), 2)                    # in ~30 min and ~24.5 h
+        when = [(e["date"], e["time"]) for e in r.json["events"]]
+        self.assertEqual(when, sorted(when))
+        self.assertEqual(r.json["timezone"], "US/Pacific")
+        for e in r.json["events"]:
+            self.assertEqual(set(e), {"title", "date", "time"})              # no notes, links or ids
+        self.assertNotIn("secret notes", str(r.json))
+
+    def test_dashboard_and_project_tokens_stay_apart(self):
+        dash, agent = self.dashboard(), self.issue()
+        self.assertEqual(self.client.get("/agent/v1/project", headers=dash).status_code, 401)
+        self.assertEqual(self.client.post("/agent/v1/events", headers=dash,
+                                          json={"title": "x", "date": day(1), "time": "10:00"}).status_code, 401)
+        self.assertEqual(self.client.get("/agent/v1/upcoming", headers=agent).status_code, 401)
+        token = dash["Authorization"].split()[1]
+        self.assertEqual(self.client.get("/reminders", headers={"X-Nudge-Token": token}).status_code, 401)
+        # a dashboard token doesn't show up as the project's token, and vice versa
+        self.client.post("/agent/token/revoke", json={"ProjectId": self.project}, headers=self.session)
+        self.assertEqual(self.client.get("/agent/v1/upcoming", headers=dash).status_code, 200)
+
+    def test_dashboard_token_status_revoke_reissue(self):
+        self.assertFalse(self.client.get("/agent/dashboard_token", headers=self.session).json["Active"])
+        old = self.dashboard()
+        status = self.client.get("/agent/dashboard_token", headers=self.session).json
+        self.assertTrue(status["Active"])
+        expires = datetime.strptime(status["ExpiresAt"], "%Y-%m-%d %H:%M:%S")
+        self.assertGreater(expires, datetime.now() + timedelta(days=180))   # about 6 months
+        new = self.dashboard()                                               # one per account
+        self.assertEqual(self.client.get("/agent/v1/upcoming", headers=old).status_code, 401)
+        self.assertEqual(self.client.get("/agent/v1/upcoming", headers=new).status_code, 200)
+        self.client.post("/agent/dashboard_token/revoke", headers=self.session)
+        self.assertEqual(self.client.get("/agent/v1/upcoming", headers=new).status_code, 401)
+        self.assertFalse(self.client.get("/agent/dashboard_token", headers=self.session).json["Active"])
+
+
 if __name__ == "__main__":
     try:
         unittest.main()

@@ -13,6 +13,10 @@ App endpoints (the usual X-Nudge-Token session):
   POST /agent/token/revoke   {ProjectId}
   GET  /agent/changes?project=   what agents changed, newest first
   POST /agent/changes/undo   {Id}
+
+Home dashboard (one read-only token per account, about 6 months, made on the website):
+  GET  /agent/v1/upcoming    (Bearer <dashboard token>) titles, dates and times of the next 48 hours
+  POST /agent/dashboard_token, GET /agent/dashboard_token, POST /agent/dashboard_token/revoke
 """
 import json
 import re
@@ -39,9 +43,14 @@ _deps = {}
 _user_locks = defaultdict(threading.Lock)   # one write at a time per user from this API
 
 
-def init(load_config, make_datasource, token_store):
-    """load_config() -> Config; make_datasource(cfg, user) -> DataSource; token_store(cfg) -> store."""
-    _deps.update(load_config=load_config, make_datasource=make_datasource, token_store=token_store)
+UPCOMING_WINDOW = timedelta(hours=48)
+
+
+def init(load_config, make_datasource, token_store, expand_repeating):
+    """load_config() -> Config; make_datasource(cfg, user) -> DataSource; token_store(cfg) -> store;
+    expand_repeating(reminders) -> reminders with each repeat as its own occurrence."""
+    _deps.update(load_config=load_config, make_datasource=make_datasource, token_store=token_store,
+                 expand_repeating=expand_repeating)
 
 
 def error(message, status):
@@ -189,12 +198,20 @@ def describe(r, cfg):
 # Agent side
 # ---------------------------------------------------------------------------
 
-def require_project_token(fn):
+def require_token(scope):
+    """The request's Bearer token must be usable and of this scope (project or dashboard)."""
+    kind = "project" if scope == pt.SCOPE_PROJECT else "dashboard"
+    def decorator(fn):
+        return _token_wrapper(fn, scope, kind)
+    return decorator
+
+
+def _token_wrapper(fn, scope, kind):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
         if not header.startswith("Bearer "):
-            return error("Missing 'Authorization: Bearer <project token>' header", 401)
+            return error(f"Missing 'Authorization: Bearer <{kind} token>' header", 401)
         token_sha = pt.sha256_hex(header[len("Bearer "):].strip())
         allowed, wait = limiter.allow(token_sha)
         if not allowed:
@@ -205,8 +222,8 @@ def require_project_token(fn):
         store = _deps["token_store"](cfg)
         rec = store.find_token(token_sha)
         now = pt.utc_now()
-        if not pt.is_usable(rec, now):
-            return error("This project token is invalid, expired or revoked. Ask the user for a new one.", 401)
+        if not pt.is_usable(rec, now) or pt.scope_of(rec) != scope:
+            return error(f"This {kind} token is invalid, expired or revoked. Ask the user for a new one.", 401)
         last = pt.parse(rec.get("last_used_at"))
         if last is None or now - last > timedelta(minutes=1):
             store.touch(token_sha, pt.fmt(now))
@@ -225,7 +242,7 @@ def load_project():
 
 
 @bp.route("/agent/v1/project", methods=["GET"])
-@require_project_token
+@require_token(pt.SCOPE_PROJECT)
 def show_project():
     _, reminders, proj = load_project()
     if proj is None:
@@ -238,7 +255,7 @@ def show_project():
 
 
 @bp.route("/agent/v1/project", methods=["PATCH"])
-@require_project_token
+@require_token(pt.SCOPE_PROJECT)
 def modify_project():
     data = request.get_json(silent=True) or {}
     unknown = set(data) - {"description", "end_date"}
@@ -318,7 +335,7 @@ def event_fields(data, creating):
 
 
 @bp.route("/agent/v1/events", methods=["POST"])
-@require_project_token
+@require_token(pt.SCOPE_PROJECT)
 def add_event():
     fields, err = event_fields(request.get_json(silent=True) or {}, creating=True)
     if err:
@@ -353,7 +370,7 @@ def find_member(reminders, event_id):
 
 
 @bp.route("/agent/v1/events/<event_id>", methods=["PATCH"])
-@require_project_token
+@require_token(pt.SCOPE_PROJECT)
 def edit_event(event_id):
     fields, err = event_fields(request.get_json(silent=True) or {}, creating=False)
     if err:
@@ -387,7 +404,7 @@ def edit_event(event_id):
 
 
 @bp.route("/agent/v1/events/<event_id>", methods=["DELETE"])
-@require_project_token
+@require_token(pt.SCOPE_PROJECT)
 def delete_event(event_id):
     with _user_locks[g.username]:
         ds, reminders, proj = load_project()
@@ -437,7 +454,7 @@ def issue_token():
     raw, token_sha = pt.new_token()
     store.add_token({"token_sha256": token_sha, "username": g.username, "project_id": project_id,
                      "created_at": pt.fmt(now), "expires_at": pt.fmt(expires),
-                     "revoked_at": None, "last_used_at": None})
+                     "revoked_at": None, "last_used_at": None, "scope": pt.SCOPE_PROJECT})
     return jsonify({"Token": raw, "ExpiresAt": local_str(pt.fmt(expires), cfg)}), 200
 
 
@@ -511,3 +528,64 @@ def undo_change():
         ds.storeReminders(reminders)
         store.mark_undone(change_id, pt.fmt(pt.utc_now()))
     return jsonify({"message": "Undone"}), 200
+
+
+# ---------------------------------------------------------------------------
+# Home dashboard: one read-only token per account
+# ---------------------------------------------------------------------------
+
+@bp.route("/agent/v1/upcoming", methods=["GET"])
+@require_token(pt.SCOPE_UPCOMING)
+def upcoming():
+    """Titles, dates and times of the events in the next 48 hours (nothing else)."""
+    ds = _deps["make_datasource"](g.cfg, g.username)
+    now = pt.utc_now()
+    events = [r for r in _deps["expand_repeating"](ds.loadReminders())
+              if not r.is_project() and now <= r.time <= now + UPCOMING_WINDOW]
+    events.sort(key=lambda r: r.time)
+    return jsonify({
+        "timezone": tz_name(g.cfg),
+        "events": [{"title": r.title, "date": local(r.time, g.cfg).date().isoformat(),
+                    "time": local(r.time, g.cfg).strftime("%H:%M")} for r in events],
+    })
+
+
+def dashboard_tokens(store):
+    return [r for r in store.project_tokens(g.username, "") if pt.scope_of(r) == pt.SCOPE_UPCOMING]
+
+
+@bp.route("/agent/dashboard_token", methods=["POST"])
+@auth.require_user
+def issue_dashboard_token():
+    cfg = _deps["load_config"]()
+    store = _deps["token_store"](cfg)
+    now = pt.utc_now()
+    store.revoke_project(g.username, "", pt.fmt(now))
+    raw, token_sha = pt.new_token(pt.DASHBOARD_PREFIX)
+    expires = now + pt.DASHBOARD_LIFETIME
+    store.add_token({"token_sha256": token_sha, "username": g.username, "project_id": "",
+                     "created_at": pt.fmt(now), "expires_at": pt.fmt(expires),
+                     "revoked_at": None, "last_used_at": None, "scope": pt.SCOPE_UPCOMING})
+    return jsonify({"Token": raw, "ExpiresAt": local_str(pt.fmt(expires), cfg)}), 200
+
+
+@bp.route("/agent/dashboard_token", methods=["GET"])
+@auth.require_user
+def dashboard_token_status():
+    cfg = _deps["load_config"]()
+    now = pt.utc_now()
+    active = [r for r in dashboard_tokens(_deps["token_store"](cfg)) if pt.is_usable(r, now)]
+    if not active:
+        return jsonify({"Active": False}), 200
+    r = max(active, key=lambda x: x["created_at"])
+    return jsonify({"Active": True, "CreatedAt": local_str(r["created_at"], cfg),
+                    "ExpiresAt": local_str(r["expires_at"], cfg),
+                    "LastUsedAt": local_str(r.get("last_used_at"), cfg)}), 200
+
+
+@bp.route("/agent/dashboard_token/revoke", methods=["POST"])
+@auth.require_user
+def revoke_dashboard_token():
+    cfg = _deps["load_config"]()
+    _deps["token_store"](cfg).revoke_project(g.username, "", pt.fmt(pt.utc_now()))
+    return jsonify({"message": "Token revoked"}), 200
