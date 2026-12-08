@@ -66,9 +66,19 @@ object CardStyle {
         if (reminder.isProject) ProjectTypes.iconFor(reminder.ProjectType)
         else contextIconFor(reminder.Title, reminder.Description)
 
-    /** Accent for a card; a project without a color of its type is gray (priority is shown on the date chip). */
+    /** Accent for a card: a project's own color, else the event's category or priority color. */
     fun accentFor(context: Context, reminder: Reminder, iconRes: Int?): Int =
-        accentColor(context, iconRes, if (reminder.isProject) 2 else reminder.Priority)
+        if (reminder.isProject) projectColor(context, reminder.Id)
+        else accentColor(context, iconRes, reminder.Priority)
+
+    private val projectColors = intArrayOf(
+        R.color.project_0, R.color.project_1, R.color.project_2, R.color.project_3, R.color.project_4,
+        R.color.project_5, R.color.project_6, R.color.project_7, R.color.project_8, R.color.project_9,
+    )
+
+    /** Each project's own color, picked from its id so it never changes (the web picks the same one). */
+    fun projectColor(context: Context, projectId: String): Int =
+        ContextCompat.getColor(context, projectColors[Math.floorMod(projectId.hashCode(), projectColors.size)])
 
     // Title wins over description so a stray word in the notes doesn't override the headline.
     fun contextIconFor(title: String, description: String): Int? {

@@ -562,25 +562,13 @@ class ReminderListFragment : Fragment(), Refreshable {
      * Each day is annotated with how many reminders fall on it and whether any are
      * high-priority (priority ≤ 1) or low-priority, for dot rendering in the cell.
      */
-    /** Start of the time window the list shows (projects that began earlier are only drawn on the calendar). */
-    private fun periodStart(): String {
-        val days = when (period) {
-            Period.CURRENT -> 0L
-            Period.SEVEN_DAYS -> 7L
-            Period.THIRTY_DAYS -> 30L
-        }
-        val cutoff = java.util.Date(System.currentTimeMillis() - days * 24L * 60 * 60 * 1000)
-        return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(cutoff)
-    }
-
     /**
-     * Puts [all] on screen. The server also sends projects that began before the window but are
-     * still running (so the calendar can draw their band): those are not listed as cards.
+     * Puts [all] on screen. Projects that began before the window but are still running are listed
+     * too (they sort first, as "in progress" cards), so their calendar band has a card to go with it.
      */
     private fun showReminders(all: List<Reminder>) {
         reminderAdapter.setProjectTitles(all.filter { it.isProject }.associate { it.Id to it.Title })
-        val windowStart = periodStart()
-        reminderAdapter.setReminders(all.filter { !it.isProject || it.Time >= windowStart })
+        reminderAdapter.setReminders(all)
         miniCalendarAdapter.setBands(projectBands(all))
     }
 

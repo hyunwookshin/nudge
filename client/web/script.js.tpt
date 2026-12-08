@@ -70,10 +70,18 @@ function iconFor(r) {
   return null;
 }
 
+// one color per project, picked from its id (same palette and pick as the Android app)
+const PROJECT_COLORS = [
+  ['#3F51B5', '#9FA8DA'], ['#00897B', '#80CBC4'], ['#EF6C00', '#FFB74D'], ['#8E24AA', '#CE93D8'],
+  ['#D81B60', '#F48FB1'], ['#1E88E5', '#90CAF9'], ['#43A047', '#A5D6A7'], ['#F9A825', '#FFE082'],
+  ['#6D4C41', '#BCAAA4'], ['#00ACC1', '#80DEEA'],
+];
+const projectColor = id => shade(PROJECT_COLORS[((hashCode(id || '') % 10) + 10) % 10]);
+
 function accentFor(r, icon) {
+  if (isProject(r)) return projectColor(r.Id);
   if (CATEGORY_ACCENTS[icon]) return shade(CATEGORY_ACCENTS[icon]);
-  const priority = isProject(r) ? 2 : r.Priority;
-  return shade(priority <= 1 ? HIGH_ACCENT : LOW_ACCENT);
+  return shade(r.Priority <= 1 ? HIGH_ACCENT : LOW_ACCENT);
 }
 
 function iconSvg(name, extra = '') {
@@ -369,12 +377,14 @@ function cardHtml(r, mode, ctx) {
   const icon = iconFor(r);
   const accent = accentFor(r, icon);
   const compactProject = isProject(r) && mode === 'list';
+  // a project that already started shows its dates instead of "begins"
+  const inProgress = compactProject && reminderDay(r) < today();
   const member = !isProject(r) && r.ParentId && mode === 'list';
   const indented = member || mode === 'project';
   const parentTitle = member ? ctx.projectTitles[r.ParentId] : null;
 
   let when = compactTime(r.Time);
-  if (isProject(r) && mode === 'projects') {
+  if (isProject(r) && (mode === 'projects' || inProgress)) {
     const span = projectSpan(r);
     if (span) when = `${shortDate(span[0])} – ${shortDate(span[1])}`;
   }
@@ -392,9 +402,9 @@ function cardHtml(r, mode, ctx) {
       <div class="body">
         <div class="head">
           <div class="text">
-            <div class="title">${esc(compactProject ? `${r.Title} begins` : r.Title)}</div>
+            <div class="title">${esc(inProgress ? `${r.Title} · in progress` : compactProject ? `${r.Title} begins` : r.Title)}</div>
             ${!compactProject && r.Description ? `<div class="desc">${esc(r.Description)}</div>` : ''}
-            ${parentTitle ? `<div class="tag">↳ ${esc(parentTitle)}</div>` : ''}
+            ${parentTitle ? `<div class="tag" style="color:${projectColor(r.ParentId)}">↳ ${esc(parentTitle)}</div>` : ''}
           </div>
           ${icon ? `<span class="ctx-icon">${iconSvg(icon)}</span>` : ''}
         </div>
@@ -746,9 +756,8 @@ async function showMain() {
   } catch (e) { return showError(e); }
   if (location.hash.replace(/^#/, '') !== '' && location.hash !== '#/') return;   // navigated away meanwhile
 
-  // projects that began before the window are only drawn on the calendar, not listed
-  const cutoff = new Date(Date.now() - (state.period === 'current' ? 0 : Number(state.period)) * 86400000);
-  const items = all.filter(r => !isProject(r) || parseTime(r.Time) >= cutoff);
+  // projects that began earlier but are still running are listed too (first, as "in progress")
+  const items = all;
   const projects = all.filter(isProject);
   const ctx = { projectTitles: Object.fromEntries(projects.map(p => [p.Id, p.Title])), selectedId: state.selectedId };
 

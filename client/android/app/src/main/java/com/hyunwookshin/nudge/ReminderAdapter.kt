@@ -308,11 +308,17 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
             // In the main list a project is a minimal card: "<Project> begins", no notes or actions;
             // tapping it opens it on the Projects page, where it is edited.
             val compactProject = reminder.isProject && mode == Mode.LIST
-            title.text = if (compactProject) "${reminder.Title} begins" else reminder.Title
+            // a project that already started shows its dates instead of "begins"
+            val inProgress = compactProject && reminder.Time.take(10) < java.time.LocalDate.now().toString()
+            title.text = when {
+                inProgress -> "${reminder.Title} · in progress"
+                compactProject -> "${reminder.Title} begins"
+                else -> reminder.Title
+            }
             pendingBadge.visibility = if (reminder.isPending) View.VISIBLE else View.GONE
             description.text = reminder.Description
             description.visibility = if (compactProject || reminder.Description.isBlank()) View.GONE else View.VISIBLE
-            time.text = if (reminder.isProject && mode == Mode.PROJECTS) projectRange(reminder) else compactTime(reminder.Time)
+            time.text = if (reminder.isProject && (mode == Mode.PROJECTS || inProgress)) projectRange(reminder) else compactTime(reminder.Time)
 
             // events inside a project are indented a little and name the project
             val member = !reminder.isProject && reminder.ParentId.isNotBlank() && mode == Mode.LIST
@@ -324,6 +330,7 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
             val parentTitle = projectTitles[reminder.ParentId]
             projectTag.visibility = if (member && parentTitle != null) View.VISIBLE else View.GONE
             projectTag.text = if (parentTitle != null) "↳ $parentTitle" else ""
+            if (parentTitle != null) projectTag.setTextColor(CardStyle.projectColor(itemView.context, reminder.ParentId))
             val d = daysUntil(reminder.Time)
             if (d != null && d in 0..13) {
                 countdown.visibility = View.VISIBLE
