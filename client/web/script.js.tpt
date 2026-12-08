@@ -593,6 +593,91 @@ async function renderDashboardPanel(fresh = null) {
   }));
 }
 
+// ---------- Add event (top bar button + modal) ----------
+
+let pageProject = null;      // the project whose page is open: new events default into it
+let projectChoices = [];     // [{Id, Title, start, end}] (yyyy-mm-dd strings)
+
+const pad2 = n => String(n).padStart(2, '0');
+const isoDay = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function setChip(group, value) {
+  $(group).querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === String(value))));
+}
+const chipValue = group => Number($(group).querySelector('[aria-checked="true"]')?.dataset.v || 0);
+['evRepeat', 'evPriority'].forEach(g => $(g).addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]');
+  if (b) setChip(g, b.dataset.v);
+}));
+
+// projects whose dates include the chosen day (the server checks this again)
+function fillProjects(keep) {
+  const day = $('evDate').value;
+  const fits = projectChoices.filter(p => day && p.start <= day && day <= p.end);
+  $('evProject').innerHTML = '<option value="">None</option>' + fits.map(p =>
+    `<option value="${esc(p.Id)}">${esc(p.Title)}  ·  ${esc(shortDate(parseTime(p.start)))} – ${esc(shortDate(parseTime(p.end)))}</option>`).join('');
+  $('evProject').value = fits.some(p => p.Id === keep) ? keep : '';
+}
+$('evDate').addEventListener('change', () => fillProjects($('evProject').value));
+
+async function openEventDialog() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1);
+  let date = isoDay(next);
+  if (pageProject && !(pageProject.start <= date && date <= pageProject.end)) date = pageProject.start;
+  $('eventForm').reset();
+  $('evDate').value = date;
+  $('evTime').value = `${pad2(next.getHours())}:00`;
+  setChip('evRepeat', 0);
+  setChip('evPriority', 2);
+  $('evErr').hidden = true;
+  $('evSave').disabled = false;
+  $('eventDlgTitle').textContent = pageProject ? `New event in ${pageProject.Title}` : 'New event';
+  $('eventDlg').showModal();
+  $('evTitle').focus();
+  try {
+    const { reminders } = await getJson('/reminders?kind=project');
+    projectChoices = (reminders || []).map(p => ({ Id: p.Id, Title: p.Title, start: p.Time.slice(0, 10), end: p.EndDate }));
+  } catch { projectChoices = []; }
+  fillProjects(pageProject?.Id);
+}
+
+function eventError(message) {
+  $('evErr').textContent = message;
+  $('evErr').hidden = false;
+}
+
+$('eventForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('evTitle').value.trim(), link = $('evLink').value.trim();
+  if (!title) return eventError('Add a title.');
+  if (!$('evDate').value || !$('evTime').value) return eventError('Pick a date and a time.');
+  if (link && !safeLink(link)) return eventError('The link must start with http:// or https://');
+  $('evSave').disabled = true;
+  try {
+    const response = await authFetch('/add_reminder', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        Title: title, Description: $('evNotes').value.trim(), Date: $('evDate').value, Time: `${$('evTime').value}:00`,
+        Link: link, Priority: chipValue('evPriority'), Repeat: chipValue('evRepeat'),
+        Kind: 'event', ParentId: $('evProject').value,
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || `Couldn't save (HTTP ${response.status})`);
+    }
+    $('eventDlg').close();
+    route();
+  } catch (err) {
+    if (err.message !== 'Unauthorized') eventError(err.message);
+    $('evSave').disabled = false;
+  }
+});
+$('addEventBtn').addEventListener('click', openEventDialog);
+$('eventClose').addEventListener('click', () => $('eventDlg').close());
+$('evCancel').addEventListener('click', () => $('eventDlg').close());
+
 // ---------- Pages ----------
 
 const state = {
@@ -606,6 +691,7 @@ function setHeader(title, { back = false, small = false, single = false } = {}) 
   $('layout').classList.toggle('single', single);
   $('agentPanel').hidden = true;
   $('dashboardPanel').hidden = true;
+  pageProject = null;
   $('pageTitle').textContent = title;
   $('pageTitle').classList.toggle('small', small);
   $('backBtn').hidden = !back;
@@ -727,6 +813,7 @@ async function showProject(id) {
   const project = data.project;
   const events = (data.reminders || []).sort((a, b) => a.Time.localeCompare(b.Time));
   setHeader(project.Title, { back: true });
+  pageProject = { Id: project.Id, Title: project.Title, start: project.Time.slice(0, 10), end: project.EndDate };
 
   const icon = iconFor(project);
   const accent = accentFor(project, icon);

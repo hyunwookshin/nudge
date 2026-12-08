@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nudge</title>
   <link rel="icon" href="logo.webp">
-  <link rel="stylesheet" href="app.css?v=20261207a">
+  <link rel="stylesheet" href="app.css?v=20261207b">
 </head>
 <body>
 
@@ -32,6 +32,10 @@
         <svg viewBox="0 0 24 24"><path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" fill="currentColor"/></svg>
       </button>
       <h1 id="pageTitle" class="page-title"></h1>
+      <button id="addEventBtn" class="add-btn">
+        <svg viewBox="0 0 24 24"><path d="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor"/></svg>
+        <span>Add event</span>
+      </button>
       <div class="menu-wrap">
         <button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="true">
           <svg viewBox="0 0 24 24"><path d="M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" fill="currentColor"/></svg>
@@ -54,7 +58,7 @@
         <div id="pills" class="pills"></div>
         <section id="agentPanel" class="agent" hidden></section>
         <section id="dashboardPanel" class="agent" hidden></section>
-        <p class="app-note">To add or edit reminders, use <strong>Nudge</strong> on Android.</p>
+        <p class="app-note">To edit or delete reminders, use <strong>Nudge</strong> on Android.</p>
       </aside>
       <main class="list-col">
         <div id="list" class="list" aria-live="polite"></div>
@@ -62,7 +66,39 @@
     </div>
   </div>
 
-  <script src="icons.js?v=20261207a"></script>
-  <script src="script.js?v=20261207a"></script>
+  <dialog id="eventDlg" class="event-dlg" aria-labelledby="eventDlgTitle">
+    <form id="eventForm" novalidate>
+      <div class="dlg-head">
+        <h2 id="eventDlgTitle">New event</h2>
+        <button type="button" id="eventClose" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <input id="evTitle" class="ev-title" placeholder="Add title" maxlength="200" autocomplete="off">
+      <textarea id="evNotes" class="ev-notes" placeholder="Add notes" rows="2" maxlength="4000"></textarea>
+      <div class="ev-row">
+        <label class="ev-field"><span>Date</span><input type="date" id="evDate"></label>
+        <label class="ev-field"><span>Time</span><input type="time" id="evTime"></label>
+      </div>
+      <div class="ev-label">Repeat</div>
+      <div class="chips-row" id="evRepeat" role="radiogroup" aria-label="Repeat">
+        <button type="button" data-v="0">Once</button><button type="button" data-v="7">Weekly</button><button type="button" data-v="14">Every 2 weeks</button>
+      </div>
+      <div class="ev-label">Priority</div>
+      <div class="chips-row" id="evPriority" role="radiogroup" aria-label="Priority">
+        <button type="button" data-v="0">Very high</button><button type="button" data-v="1">High</button><button type="button" data-v="2">Medium</button><button type="button" data-v="3">Low</button>
+      </div>
+      <label class="ev-field"><span>Link</span><input type="url" id="evLink" placeholder="https://… (optional)"></label>
+      <label class="ev-field"><span>Project</span><select id="evProject"><option value="">None</option></select></label>
+      <p class="ev-err" id="evErr" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn-small" id="evCancel">Cancel</button>
+        <button type="submit" class="btn-small primary" id="evSave">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="icons.js?v=20261207b"></script>
+  <script src="script.js?v=20261207b"></script>
 </body>
 </html>

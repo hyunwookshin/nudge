@@ -282,3 +282,43 @@ select.pill-btn option { color: initial; }
 .change .when { display: block; font-size: 11px; color: var(--text2); }
 .change.undone .what { text-decoration: line-through; color: var(--text2); }
 .change .undone-label { font-size: 12px; color: var(--text2); }
+
+/* ---------- Add event (top bar button + modal) ---------- */
+.add-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 38px; padding: 0 16px 0 12px; margin-right: 4px; border: 0; border-radius: 19px;
+  background: #0b6b6b; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
+}
+.add-btn:hover { background: #0d7a7a; }
+.add-btn svg { width: 20px; height: 20px; }
+@media (max-width: 520px) { .add-btn span { display: none; } .add-btn { padding: 0 9px; } }
+
+.event-dlg {
+  width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--stroke); border-radius: 16px;
+  background: var(--card); color: var(--text); box-shadow: var(--shadow);
+}
+.event-dlg::backdrop { background: rgba(0, 0, 0, 0.45); }
+.event-dlg form { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; }
+.dlg-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.event-dlg input, .event-dlg textarea, .event-dlg select {
+  width: 100%; font: inherit; font-size: 15px; color: var(--text); background: transparent;
+  border: 1px solid var(--stroke); border-radius: 10px; padding: 10px 12px; outline: none;
+}
+.event-dlg input:focus, .event-dlg textarea:focus, .event-dlg select:focus { border-color: #0b6b6b; }
+.event-dlg select option { color: initial; }
+.ev-title { font-size: 18px !important; font-weight: 600; }
+.ev-notes { resize: vertical; }
+.ev-row { display: flex; gap: 10px; }
+.ev-row .ev-field { flex: 1; }
+.ev-field { display: flex; flex-direction: column; gap: 4px; }
+.ev-field span, .ev-label { font-size: 12px; font-weight: 600; color: var(--text2); }
+.chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.chips-row button {
+  padding: 6px 12px; border-radius: 16px; border: 1px solid var(--stroke); background: transparent;
+  color: var(--text); font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.chips-row button[aria-checked="true"] { background: color-mix(in srgb, #1e88e5 22%, transparent); border-color: transparent; color: var(--text); font-weight: 600; }
+.ev-err { margin: 0; color: #e53935; font-size: 13px; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.event-dlg .btn-small.primary { background: #0b6b6b; border-color: #0b6b6b; color: #fff; }
