@@ -137,14 +137,11 @@
                     android:padding="9dp"
                     android:visibility="gone" />
 
-                <TextView
-                    android:id="@+id/typeLabel"
+                <!-- keeps the status on the right -->
+                <View
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:textColor="@color/colorTextPrimary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
                     android:id="@+id/statusLabel"

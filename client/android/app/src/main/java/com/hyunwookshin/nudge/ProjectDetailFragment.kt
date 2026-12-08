@@ -201,14 +201,13 @@ class ProjectDetailFragment : Fragment(), Refreshable {
         root.findViewById<TextView>(R.id.projectTitle).text = project.Title
         root.findViewById<View>(R.id.headerAccent).setBackgroundColor(accent)
         CardStyle.styleIcon(root.findViewById<ImageView>(R.id.typeIcon), icon, accent)
-        root.findViewById<TextView>(R.id.typeLabel).text = "Summary"
 
         val start = runCatching { LocalDate.parse(project.Time.take(10)) }.getOrNull()
         val end = runCatching { LocalDate.parse(project.EndDate) }.getOrNull()
         val range = root.findViewById<TextView>(R.id.rangeLabel)
         val status = root.findViewById<TextView>(R.id.statusLabel)
         if (start != null && end != null) {
-            range.text = "${ProjectInfo.rangeLabel(start, end, LocalDate.now())}  ·  ${ProjectInfo.durationLabel(start, end)}"
+            range.text = ProjectInfo.rangeLabel(start, end, LocalDate.now())
             status.text = ProjectInfo.status(start, end, LocalDate.now())
         } else {
             range.text = ""
@@ -223,7 +222,15 @@ class ProjectDetailFragment : Fragment(), Refreshable {
         val notes = root.findViewById<TextView>(R.id.descriptionLabel)
         notes.text = project.Description
         notes.visibility = if (project.Description.isBlank()) View.GONE else View.VISIBLE
-        root.findViewById<TextView>(R.id.eventCountLabel).text = ProjectInfo.eventCountLabel(eventCount)
+        root.findViewById<TextView>(R.id.eventCountLabel).text = countLine()
+    }
+
+    /** "41 days · 2 events" (the length lives here so the date pill fits on one line). */
+    private fun countLine(): String {
+        val start = runCatching { LocalDate.parse(project.Time.take(10)) }.getOrNull()
+        val end = runCatching { LocalDate.parse(project.EndDate) }.getOrNull()
+        val count = ProjectInfo.eventCountLabel(eventCount)
+        return if (start != null && end != null) "${ProjectInfo.durationLabel(start, end)}  ·  $count" else count
     }
 
     private fun showEvents(events: List<Reminder>) {
@@ -232,7 +239,7 @@ class ProjectDetailFragment : Fragment(), Refreshable {
         adapter.setReminders(events.sortedBy { it.Time })
         renderCalendar()
         emptyText.visibility = if (events.isEmpty()) View.VISIBLE else View.GONE
-        view?.findViewById<TextView>(R.id.eventCountLabel)?.text = ProjectInfo.eventCountLabel(eventCount)
+        view?.findViewById<TextView>(R.id.eventCountLabel)?.text = countLine()
     }
 
     private fun showOffline(offline: Boolean) {
