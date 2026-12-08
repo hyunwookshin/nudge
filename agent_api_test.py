@@ -406,13 +406,91 @@ class AgentApiTest(unittest.TestCase):
     def test_mcp_scope_and_auth(self):
         dash = self.dashboard()["Authorization"].split()[1]
         names = [t["name"] for t in self.rpc("tools/list", token=dash).json["result"]["tools"]]
-        self.assertEqual(names, ["get_upcoming_events"])
+        self.assertEqual(names, ["get_upcoming_events", "list_events", "add_event", "edit_event", "delete_event"])
         self.assertIn("events", self.call("get_upcoming_events", {}, token=dash)["structuredContent"])
-        self.assertIn("error", self.rpc("tools/call", {"name": "add_event", "arguments": {}}, token=dash).json)
+        self.assertIn("error", self.rpc("tools/call", {"name": "get_project", "arguments": {}}, token=dash).json)
         self.assertEqual(self.rpc("tools/list").status_code, 401)
         self.assertEqual(self.rpc("tools/list", url_token="nudge_pt_nope").status_code, 401)
         self.assertEqual(self.client.get("/mcp").status_code, 405)
         self.assertEqual(self.client.post("/mcp", json={"hello": 1}).status_code, 400)
+
+
+    # general token: read 31 days, 5 changes a day to its own events ----
+
+    def general(self):
+        return self.dashboard()
+
+    def test_general_lists_31_days_with_details(self):
+        auth = self.general()
+        r = self.client.get(f"/agent/v1/general/events?from={day(0)}&to={day(3)}", headers=auth)
+        self.assertEqual(r.status_code, 200, r.json)
+        titles = {e["title"]: e for e in r.json["events"]}
+        self.assertIn("Dinner at Burma Light", titles)
+        dinner = titles["Dinner at Burma Light"]
+        self.assertEqual(dinner["project"], "Folsom trip")
+        self.assertFalse(dinner["added_by_token"])
+        self.assertIn("id", dinner)
+        self.assertEqual(r.json["changes_left_today"], 5)
+        self.assertNotIn("Folsom trip", titles)                               # projects aren't listed
+        for bad in (f"from={day(-1)}", f"to={day(32)}", f"from={day(3)}&to={day(1)}"):
+            self.assertEqual(self.client.get(f"/agent/v1/general/events?{bad}", headers=auth).status_code, 400)
+
+    def test_general_writes_only_its_own_events(self):
+        auth = self.general()
+        r = self.client.post("/agent/v1/general/events", headers=auth,
+                             json={"title": "Call mom", "date": day(10), "time": "18:00", "link": "https://x.example"})
+        self.assertEqual(r.status_code, 201, r.json)
+        eid = r.json["event"]["id"]
+        self.assertTrue(r.json["event"]["added_by_token"])
+        self.assertEqual(r.json["event"]["project"], "")
+        e = self.client.patch(f"/agent/v1/general/events/{eid}", headers=auth, json={"time": "19:00"})
+        self.assertEqual(e.json["event"]["time"], "19:00")
+        # not the user's own events, not project events, not the past
+        self.assertEqual(self.client.patch(f"/agent/v1/general/events/{self.mine}", headers=auth,
+                                           json={"title": "x"}).status_code, 403)
+        self.assertEqual(self.client.delete(f"/agent/v1/general/events/{self.secret}", headers=auth).status_code, 403)
+        self.assertEqual(self.client.delete(f"/agent/v1/general/events/{self.project}", headers=auth).status_code, 404)
+        self.assertEqual(self.client.post("/agent/v1/general/events", headers=auth,
+                                          json={"title": "x", "date": day(-1), "time": "10:00"}).status_code, 400)
+        self.assertEqual(self.client.post("/agent/v1/general/events", headers=auth,
+                                          json={"title": "x", "date": day(1), "time": "10:00",
+                                                "parent_id": self.project}).status_code, 400)
+        self.assertEqual(self.client.delete(f"/agent/v1/general/events/{eid}", headers=auth).status_code, 200)
+        # every change is listed for the website, with undo
+        changes = self.client.get("/agent/changes?project=", headers=self.session).json["Changes"]
+        self.assertEqual([c["Action"] for c in changes], ["delete", "edit", "add"])
+        self.client.post("/agent/changes/undo", json={"Id": changes[0]["Id"]}, headers=self.session)
+        listed = self.client.get(f"/agent/v1/general/events?from={day(9)}&to={day(11)}", headers=auth).json
+        self.assertEqual([x["title"] for x in listed["events"]], ["Call mom"])
+
+    def test_general_five_changes_a_day(self):
+        auth = self.general()
+        codes = [self.client.post("/agent/v1/general/events", headers=auth,
+                                  json={"title": f"Item {i}", "date": day(5), "time": "09:00"}).status_code
+                 for i in range(6)]
+        self.assertEqual(codes, [201] * 5 + [429])
+        r = self.client.get(f"/agent/v1/general/events?from={day(5)}&to={day(5)}", headers=auth)
+        self.assertEqual(r.status_code, 200)                                  # reading still works
+        self.assertEqual(r.json["changes_left_today"], 0)
+        eid = next(e["id"] for e in r.json["events"] if e["title"] == "Item 0")
+        self.assertEqual(self.client.delete(f"/agent/v1/general/events/{eid}", headers=auth).status_code, 429)
+        # a new token doesn't reset the day's budget
+        fresh = self.general()
+        self.assertEqual(self.client.post("/agent/v1/general/events", headers=fresh,
+                                          json={"title": "x", "date": day(5), "time": "09:00"}).status_code, 429)
+
+    def test_general_over_mcp(self):
+        token = self.general()["Authorization"].split()[1]
+        listed = self.call("list_events", {"from": day(0), "to": day(2)}, url_token=token)
+        self.assertFalse(listed["isError"])
+        self.assertEqual(listed["structuredContent"]["changes_left_today"], 5)
+        added = self.call("add_event", {"title": "Dentist", "date": day(4), "time": "10:00"}, url_token=token)
+        self.assertFalse(added["isError"], added)
+        mine = self.call("edit_event", {"event_id": self.mine, "title": "x"}, url_token=token)
+        self.assertTrue(mine["isError"])
+        self.assertIn("only change or delete events it added", mine["content"][0]["text"])
+        init = self.rpc("initialize", {"protocolVersion": "2025-06-18"}, url_token=token).json["result"]
+        self.assertIn("5 changes a day", init["instructions"])
 
 
 if __name__ == "__main__":

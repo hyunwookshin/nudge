@@ -531,21 +531,24 @@ async function renderDashboardPanel(fresh = null) {
   const panel = $('dashboardPanel');
   panel.style.setProperty('--accent', shade(DASHBOARD_ACCENT));
   panel.hidden = false;
-  let status = { Active: false };
+  let status = { Active: false }, changes = [];
   try {
-    status = await getJson('/agent/dashboard_token');
+    [status, { Changes: changes }] = await Promise.all([getJson('/agent/dashboard_token'), getJson('/agent/changes?project=')]);
   } catch (e) {
     if (e.message === 'Unauthorized') return;
     panel.innerHTML = '<h2>API Token (General)</h2><p class="hint">API tokens aren\'t available right now.</p>';
     return;
   }
-  const url = `${API || location.origin}/agent/v1/upcoming`;
+  const base = API || location.origin;
   let body;
   if (fresh) {
     body = `
-      <div class="prompt-box" id="dashBox">${esc(`curl -H "Authorization: Bearer ${fresh.Token}" \\\n  ${url}`)}</div>
-      <p class="warn">Shown only once. It returns <code>{"events": [{"title", "date", "time"}]}</code> and works
-        until ${esc(friendlyTime(fresh.ExpiresAt))}.</p>
+      <p class="sub-label">Add it as a connector (MCP) in Claude, ChatGPT or Gemini with this URL:</p>
+      <div class="prompt-box" id="dashMcp">${esc(`${base}/mcp/${fresh.Token}`)}</div>
+      <div class="row"><button class="btn-small primary" id="dashMcpCopy">Copy URL</button></div>
+      <p class="sub-label">Or call the API with the token, e.g. the next 48 hours:</p>
+      <div class="prompt-box" id="dashBox">${esc(`curl -H "Authorization: Bearer ${fresh.Token}" \\\n  ${base}/agent/v1/upcoming`)}</div>
+      <p class="warn">Shown only once. It works until ${esc(friendlyTime(fresh.ExpiresAt))}.</p>
       <div class="row"><button class="btn-small primary" id="dashCopy">Copy</button>
         <button class="btn-small danger" id="dashRevoke">Revoke</button></div>`;
   } else if (status.Active) {
@@ -557,14 +560,24 @@ async function renderDashboardPanel(fresh = null) {
   } else {
     body = `<div class="row"><button class="btn-small primary" id="dashNew">Create token</button></div>`;
   }
+  const list = changes.slice(0, 15).map(c => `
+    <div class="change ${c.Undone ? 'undone' : ''}">
+      <span class="what">${esc(c.Summary)}<span class="when">${esc(friendlyTime(c.At))}</span></span>
+      ${c.Undone ? '<span class="undone-label">Undone</span>' : `<button class="btn-small" data-undo="${esc(c.Id)}">Undo</button>`}
+    </div>`).join('');
   panel.innerHTML = `
     <h2>API Token (General)</h2>
-    <p class="hint">A read-only token for other apps. It can only list the titles and times of your
-      events in the next 48 hours, and lasts about 6 months.</p>
+    <p class="hint">For other apps and assistants. It can read your events in the next 31 days and add
+      events, and change or delete only the ones it added, at most 5 changes a day. It lasts about 6 months.</p>
     ${body}
-    <div class="err" id="dashErr"></div>`;
+    <div class="err" id="dashErr"></div>
+    ${list ? `<div class="changes"><h3>Changes by this token</h3>${list}</div>` : ''}`;
 
   const fail = e => { if (e.message !== 'Unauthorized') $('dashErr').textContent = e.message; };
+  const copy = (btn, box) => $(btn)?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($(box).textContent); $(btn).textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($(box)); }
+  });
   $('dashNew')?.addEventListener('click', async () => {
     if (status.Active && !confirm('Create a new token? The current one stops working.')) return;
     try { renderDashboardPanel(await postJson('/agent/dashboard_token', {})); } catch (e) { fail(e); }
@@ -573,10 +586,11 @@ async function renderDashboardPanel(fresh = null) {
     if (!confirm('Revoke the API token? Apps using it stop working right away.')) return;
     try { await postJson('/agent/dashboard_token/revoke', {}); renderDashboardPanel(); } catch (e) { fail(e); }
   });
-  $('dashCopy')?.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('dashBox').textContent); $('dashCopy').textContent = 'Copied'; }
-    catch { getSelection().selectAllChildren($('dashBox')); }
-  });
+  copy('dashCopy', 'dashBox');
+  copy('dashMcpCopy', 'dashMcp');
+  panel.querySelectorAll('[data-undo]').forEach(btn => btn.addEventListener('click', async () => {
+    try { await postJson('/agent/changes/undo', { Id: btn.dataset.undo }); route(); } catch (e) { fail(e); }
+  }));
 }
 
 // ---------- Pages ----------

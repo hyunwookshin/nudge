@@ -61,8 +61,8 @@ the same rules as the REST API. Pass the token either way:
   (Claude Code, Claude Desktop, Gemini CLI).
 
 A project token gets `get_project`, `add_event`, `edit_event`, `delete_event` and
-`update_project`, plus instructions with the rules from SKILL.md. The general API token only gets
-`get_upcoming_events`. The code is `mcp_api.py`; it calls the same handlers as the REST endpoints.
+`update_project`, plus instructions with the rules from SKILL.md. The general API token gets the
+tools described under [API Token (General)](#api-token-general). The code is `mcp_api.py`; it calls the same handlers as the REST endpoints.
 
 Nudge as a custom connector in Claude: it reads the project, adds an event, and the change shows up
 on the project page with Undo:
@@ -174,19 +174,35 @@ The apps manage tokens with the usual login session:
 
 ### API Token (General)
 
-For an app that only needs to know what's coming up (a dashboard, a notifier), the web client's
-main page has an **API Token (General)** card. It creates one read-only token per account (`nudge_rt_…`, valid about
-6 months; a new one replaces the old) that works on a single endpoint:
+For apps and assistants that work across your schedule rather than one project (a dashboard, a
+notifier, a general assistant), the web client's main page has an **API Token (General)** card. It
+creates one token per account (`nudge_rt_…`, valid about 6 months; a new one replaces the old).
+
+- **Read:** your events in the next 31 days, with ids, notes, links and their project.
+- **Write:** add events (not in the past, not in a project), and edit or delete **only events a
+  general token added**. Your own events and projects can't be touched.
+- **At most 5 changes a day** (adds, edits and deletes together, per account, resetting at midnight
+  in your timezone); the 6th gets `429`. Reads don't count.
+- Every change is listed on the card with **Undo**.
+
+| Request | Does |
+|---|---|
+| `GET /agent/v1/upcoming` | Next 48 hours: title, date and time only (what the launcher's notifications use) |
+| `GET /agent/v1/general/events?from=&to=` | Events in a range within the next 31 days (default 7 days), plus `changes_left_today` |
+| `POST /agent/v1/general/events` | Add an event: `title`, `date`, `time` (required), `timezone`, `description`, `link`, `priority` |
+| `PATCH /agent/v1/general/events/<id>` | Edit an event this token added |
+| `DELETE /agent/v1/general/events/<id>` | Delete an event this token added |
 
 ```
 curl -H "Authorization: Bearer nudge_rt_..." https://<hostname>/agent/v1/upcoming
 → {"timezone": "US/Pacific", "events": [{"title": "Dentist", "date": "2026-11-30", "time": "12:00"}]}
 ```
 
-It lists the events in the next 48 hours (repeating ones included) with only their title, date and
-time: no notes, links or ids, and it can't change anything. Project tokens and dashboard tokens
-aren't accepted by each other's endpoints. The website manages it with `POST /agent/dashboard_token`,
-`GET /agent/dashboard_token` and `POST /agent/dashboard_token/revoke`.
+Over MCP (`/mcp/<token>`), the general token gets `get_upcoming_events`, `list_events`,
+`add_event`, `edit_event` and `delete_event`. Project tokens and general tokens aren't accepted by
+each other's endpoints. The website manages it with `POST /agent/dashboard_token`,
+`GET /agent/dashboard_token` and `POST /agent/dashboard_token/revoke`, and lists its changes with
+`GET /agent/changes?project=` (empty project).
 
 Tokens and the change log are stored with the data: MySQL tables `project_tokens` and
 `project_changes` (created on first use, see `data/create_tables.sh`), or YAML files in the store

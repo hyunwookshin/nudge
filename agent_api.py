@@ -564,6 +564,153 @@ def upcoming():
     })
 
 
+# The general token can also read the next 31 days and make up to 5 changes a day: add events
+# (outside projects), and edit or delete only the events a general token added. Its changes are
+# logged with project_id "" so the website can list and undo them.
+GENERAL_READ_DAYS = 31
+GENERAL_WRITES_PER_DAY = 5
+
+
+def general_today():
+    return local(pt.utc_now(), g.cfg).date()
+
+
+def writes_today(store):
+    today = general_today()
+    return sum(1 for c in store.project_changes(g.username, "")
+               if local(pt.parse(c["created_at"]), g.cfg).date() == today)
+
+
+def check_write_budget():
+    """An error response when today's 5 changes are used up, else None."""
+    if writes_today(g.store) >= GENERAL_WRITES_PER_DAY:
+        return error(f"The daily limit of {GENERAL_WRITES_PER_DAY} changes is used up; it resets at midnight "
+                     f"({tz_name(g.cfg)}). Tell the user.", 429)
+    return None
+
+
+def general_event_json(r, own, projects):
+    e = event_json(r, g.cfg, own)
+    e.pop("added_by_agent")
+    e["added_by_token"] = own
+    e["project"] = projects.get(r.parent_id, "")
+    e["repeating"] = bool(r.repeat)
+    if r.repeat:
+        e["id"] = re.sub(r"_r\d+$", "", r.id)     # the series; an occurrence can't be changed on its own
+    return e
+
+
+@bp.route("/agent/v1/general/events", methods=["GET"])
+@require_token(pt.SCOPE_UPCOMING)
+def general_list(query=None):
+    """Events between ?from and ?to (YYYY-MM-DD, default the next 7 days), within the next 31 days."""
+    query = request.args if query is None else query
+    today = general_today()
+    last = today + timedelta(days=GENERAL_READ_DAYS)
+    start = project.parse_day(str(query.get("from") or "")) or today
+    end = project.parse_day(str(query.get("to") or "")) or min(today + timedelta(days=7), last)
+    if start < today or end > last or end < start:
+        return error(f"'from'..'to' must fall within {today.isoformat()}..{last.isoformat()}", 400)
+    ds = _deps["make_datasource"](g.cfg, g.username)
+    reminders = ds.loadReminders()
+    projects = {r.id: r.title for r in reminders if r.is_project()}
+    own = agent_added_ids(g.store, g.username, "")
+    events = [r for r in _deps["expand_repeating"](reminders)
+              if not r.is_project() and start <= local(r.time, g.cfg).date() <= end]
+    events.sort(key=lambda r: r.time)
+    return jsonify({"timezone": tz_name(g.cfg), "from": start.isoformat(), "to": end.isoformat(),
+                    "changes_left_today": max(0, GENERAL_WRITES_PER_DAY - writes_today(g.store)),
+                    "events": [general_event_json(r, r.id in own, projects) for r in events]})
+
+
+@bp.route("/agent/v1/general/events", methods=["POST"])
+@require_token(pt.SCOPE_UPCOMING)
+def general_add(data=None):
+    data = (request.get_json(silent=True) or {}) if data is None else data
+    fields, err = event_fields(data, creating=True)
+    if err:
+        return error(err, 400)
+    with _user_locks[g.username]:
+        if (blocked := check_write_budget()):
+            return blocked
+        utc = to_utc(fields["date"], fields["time"], g.cfg, fields.get("tz"))
+        if utc < pt.utc_now():
+            return error("The event can't be in the past", 400)
+        ds = _deps["make_datasource"](g.cfg, g.username)
+        reminders = ds.loadReminders()
+        when = pt.fmt(utc)
+        r = reminder.Reminder({
+            "Title": fields["title"], "Description": fields.get("description", ""),
+            "Time": when, "Read": when, "Link": fields.get("link", ""),
+            "Priority": fields.get("priority", 2), "Closed": False, "Snooze": 0, "Repeat": 0,
+            "Kind": reminder.KIND_EVENT, "ParentId": "", "Id": "",
+        })
+        reminders.append(r)
+        ds.storeReminders(reminders)
+        log_change(g.store, "add", r.id, f"Added {describe(r, g.cfg)}", None)
+    return jsonify({"event": general_event_json(r, True, {})}), 201
+
+
+def find_own(reminders, event_id):
+    """(event, error response): only events a general token added may be changed."""
+    r = next((x for x in reminders if x.id == event_id and not x.is_project()), None)
+    if r is None:
+        return None, error("No such event", 404)
+    if r.id not in agent_added_ids(g.store, g.username, ""):
+        return None, error("This token can only change or delete events it added; ask the user to change this one", 403)
+    return r, None
+
+
+@bp.route("/agent/v1/general/events/<event_id>", methods=["PATCH"])
+@require_token(pt.SCOPE_UPCOMING)
+def general_edit(event_id, data=None):
+    data = (request.get_json(silent=True) or {}) if data is None else data
+    fields, err = event_fields(data, creating=False)
+    if err:
+        return error(err, 400)
+    if not fields:
+        return error("Nothing to change", 400)
+    with _user_locks[g.username]:
+        ds = _deps["make_datasource"](g.cfg, g.username)
+        reminders = ds.loadReminders()
+        r, failure = find_own(reminders, event_id)
+        if failure:
+            return failure
+        if (blocked := check_write_budget()):
+            return blocked
+        before = r.toInfo()
+        t = local(r.time, g.cfg)
+        utc = to_utc(fields.get("date", t.date()), fields.get("time", t.time().replace(second=0)),
+                     g.cfg, fields.get("tz"))
+        if "date" in fields or "time" in fields:
+            if utc < pt.utc_now():
+                return error("The event can't be moved into the past", 400)
+            r.time = utc
+        r.title = fields.get("title", r.title)
+        r.description = fields.get("description", r.description)
+        r.link = fields.get("link", r.link)
+        r.priority = fields.get("priority", r.priority)
+        ds.storeReminders(reminders)
+        log_change(g.store, "edit", r.id, f"Edited {describe(r, g.cfg)}", before)
+    return jsonify({"event": general_event_json(r, True, {})})
+
+
+@bp.route("/agent/v1/general/events/<event_id>", methods=["DELETE"])
+@require_token(pt.SCOPE_UPCOMING)
+def general_delete(event_id):
+    with _user_locks[g.username]:
+        ds = _deps["make_datasource"](g.cfg, g.username)
+        reminders = ds.loadReminders()
+        r, failure = find_own(reminders, event_id)
+        if failure:
+            return failure
+        if (blocked := check_write_budget()):
+            return blocked
+        ds.storeReminders([x for x in reminders if x is not r])
+        log_change(g.store, "delete", r.id, f"Deleted {describe(r, g.cfg)}", r.toInfo())
+    return jsonify({"deleted": event_id})
+
+
 def dashboard_tokens(store):
     return [r for r in store.project_tokens(g.username, "") if pt.scope_of(r) == pt.SCOPE_UPCOMING]
 
