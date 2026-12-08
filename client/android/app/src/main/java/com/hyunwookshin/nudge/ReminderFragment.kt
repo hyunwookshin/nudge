@@ -88,6 +88,17 @@ class ReminderFragment : Fragment() {
             }
         }
 
+    // A screenshot for the AI to read the event from (system photo picker: no permission needed).
+    // Kept as a small JPEG in base64, ready to send.
+    private var attachedImage: String? = null
+    private lateinit var imageButton: ImageButton
+    private lateinit var aiImageRow: View
+    private lateinit var aiImagePreview: android.widget.ImageView
+    private val pickImage =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) attachImage(uri)
+        }
+
     companion object {
         private const val ARG_REMINDER = "reminder"
         private const val ARG_PREFILL_DATE = "prefill_date"
@@ -184,6 +195,13 @@ class ReminderFragment : Fragment() {
         aiGenerateButton.setOnClickListener { generateReminderUsingAI() }
         voiceButton = view.findViewById(R.id.voiceButton)
         voiceButton.setOnClickListener { onVoiceClick() }
+        imageButton = view.findViewById(R.id.imageButton)
+        aiImageRow = view.findViewById(R.id.aiImageRow)
+        aiImagePreview = view.findViewById(R.id.aiImagePreview)
+        imageButton.setOnClickListener {
+            pickImage.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        view.findViewById<View>(R.id.aiImageRemove).setOnClickListener { clearImage() }
         if (!SpeechRecognizer.isRecognitionAvailable(requireContext())) {
             voiceButton.isEnabled = false
         }
@@ -739,11 +757,54 @@ class ReminderFragment : Fragment() {
         })
     }
 
+    /** Shrinks the picked image (longest side 1280 px, JPEG) so the upload stays well under 1 MB. */
+    private fun attachImage(uri: android.net.Uri) {
+        val resolver = requireContext().contentResolver
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    val source = android.graphics.ImageDecoder.createSource(resolver, uri)
+                    val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val longest = maxOf(info.size.width, info.size.height)
+                        if (longest > 1280) {
+                            val k = 1280f / longest
+                            decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+                        }
+                        decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    var quality = 80
+                    var bytes: ByteArray
+                    do {
+                        val out = java.io.ByteArrayOutputStream()
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out)
+                        bytes = out.toByteArray()
+                        quality -= 15
+                    } while (bytes.size > 600_000 && quality >= 35)
+                    bitmap to android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                }
+            }
+            if (!isAdded) return@launch
+            result.onSuccess { (bitmap, b64) ->
+                attachedImage = b64
+                aiImagePreview.setImageBitmap(bitmap)
+                aiImageRow.visibility = View.VISIBLE
+            }.onFailure {
+                Snackbar.make(requireView(), "Couldn't read that image", Snackbar.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun clearImage() {
+        attachedImage = null
+        aiImagePreview.setImageDrawable(null)
+        aiImageRow.visibility = View.GONE
+    }
+
     private fun generateReminderUsingAI() {
         var text = aiInputEditText.text.toString().trim()
 
-        if (text.isEmpty()) {
-            Snackbar.make(requireView(), "Type something for AI to generate.", Snackbar.LENGTH_SHORT).show()
+        if (text.isEmpty() && attachedImage == null) {
+            Snackbar.make(requireView(), "Type, say or attach something for AI to generate.", Snackbar.LENGTH_SHORT).show()
             return
         }
 
@@ -756,8 +817,8 @@ class ReminderFragment : Fragment() {
         if (!prefillDate.isNullOrBlank()) {
             selectedDate = prefillDate
         }
-        selectedDate?.let { text += " on $it." }
-        val req = AddReminderAiRequest(Text = text)
+        selectedDate?.let { text = if (text.isEmpty()) "On $it." else "$text on $it." }
+        val req = AddReminderAiRequest(Text = text, Image = attachedImage)
 
         beginLoading()
         apiService.addReminderAI(req).enqueue(object : Callback<AddReminderAiResponse> {

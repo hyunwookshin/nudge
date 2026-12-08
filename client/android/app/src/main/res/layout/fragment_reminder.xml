@@ -111,12 +111,48 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:background="@android:color/transparent"
-                    android:hint="Generate using AI… e.g. &quot;Pay rent on Jan 5 at 9am&quot;"
+                    android:hint="Generate using AI… e.g. &quot;Pay rent on Jan 5 at 9am&quot;, or attach a screenshot"
                     android:inputType="textCapSentences|textMultiLine"
                     android:maxLines="4"
                     android:minLines="2"
                     android:textColor="@android:color/white"
                     android:textSize="15sp" />
+
+                <!-- the attached screenshot (AI reads the event from it) -->
+                <LinearLayout
+                    android:id="@+id/aiImageRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/aiImagePreview"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:contentDescription="Attached screenshot"
+                        android:scaleType="centerCrop" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="Screenshot attached. Add a note if you like, then Generate."
+                        android:textColor="@android:color/white"
+                        android:textSize="13sp" />
+
+                    <ImageButton
+                        android:id="@+id/aiImageRemove"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Remove screenshot"
+                        android:src="@drawable/ic_close"
+                        app:tint="@android:color/white" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/aiActionBox"
@@ -146,6 +182,15 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Start recording"
                         android:src="@drawable/ic_mic"
+                        app:tint="@color/mic_tint" />
+
+                    <ImageButton
+                        android:id="@+id/imageButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Attach a screenshot"
+                        android:src="@drawable/ic_image"
                         app:tint="@color/mic_tint" />
                 </LinearLayout>
             </LinearLayout>

@@ -22,6 +22,7 @@ import mcp_api
 app = Flask(__name__)
 
 MYSQL_DB="mysql"
+MAX_AI_IMAGE_B64 = 4_000_000   # about 3 MB of image; the app sends ~300 KB
 DB_IMPLEMENTATION=MYSQL_DB
 SKIP_SPELL=True
 
@@ -409,10 +410,17 @@ def set_project():
 def add_reminder_ai():
 
     data = request.json or {}
-    free_text = data.get("Text", "").strip()
+    free_text = (data.get("Text") or "").strip()
+    image = data.get("Image") or ""    # optional screenshot: base64 JPEG/PNG (the app sends JPEG)
 
-    if not free_text:
-        return jsonify({"message": "Missing Text"}), 400
+    if not free_text and not image:
+        return jsonify({"message": "Missing Text or Image"}), 400
+    image_url = ""
+    if image:
+        if not isinstance(image, str) or len(image) > MAX_AI_IMAGE_B64:
+            return jsonify({"message": "The image is too large"}), 413
+        kind = "png" if image.startswith("iVBOR") else "jpeg"
+        image_url = image if image.startswith("data:image/") else f"data:image/{kind};base64,{image}"
 
     # Load config
     configPath = os.getenv("NUDGE_CONFIG_PATH", "")
@@ -431,7 +439,7 @@ def add_reminder_ai():
     speller = spell.CustomSpeller()
 
     # 1) Ask the model to parse free text into structured fields
-    ai_r = ai.parse_reminder_from_text(free_text, cfg)
+    ai_r = ai.parse_reminder_from_text(free_text, cfg, image_url)
 
     # 2) Build the same "info" dict shape you already store
     info = {}

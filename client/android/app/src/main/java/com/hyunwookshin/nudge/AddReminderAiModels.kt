@@ -2,6 +2,7 @@ package com.hyunwookshin.nudge
 
 data class AddReminderAiRequest(
     val Text: String,
+    val Image: String? = null,   // optional screenshot, base64 JPEG
 )
 
 data class AddReminderAiResponse(

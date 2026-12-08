@@ -493,6 +493,33 @@ class AgentApiTest(unittest.TestCase):
         self.assertIn("5 changes a day", init["instructions"])
 
 
+    # AI quick add with a screenshot -------------------------------------
+
+    def test_add_reminder_ai_takes_an_image(self):
+        from unittest.mock import patch
+        seen = {}
+        def fake(text, cfg, image_url=""):
+            seen.update(text=text, image=image_url)
+            return {"Title": "Dinner at Jungsik", "Description": "Conf 4471", "Date": day(5),
+                    "Time": "19:30:00", "Link": "", "Location": ""}
+        with patch.object(server.ai, "parse_reminder_from_text", side_effect=fake):
+            r = self.client.post("/add_reminder_ai", json={"Text": "", "Image": "/9j/4AAQabc"}, headers=self.session)
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(seen, {"text": "", "image": "data:image/jpeg;base64,/9j/4AAQabc"})
+            r = self.client.post("/add_reminder_ai", json={"Text": "an hour early", "Image": "iVBORw0K"},
+                                 headers=self.session)
+            self.assertEqual(seen["image"], "data:image/png;base64,iVBORw0K")
+            self.assertEqual(seen["text"], "an hour early")
+            self.assertEqual(self.client.post("/add_reminder_ai", json={"Text": ""}, headers=self.session).status_code, 400)
+            big = self.client.post("/add_reminder_ai", json={"Image": "A" * (server.MAX_AI_IMAGE_B64 + 1)},
+                                   headers=self.session)
+            self.assertEqual(big.status_code, 413)
+            r = self.client.post("/add_reminder_ai", json={"Text": "dentist tomorrow"}, headers=self.session)
+            self.assertEqual((r.status_code, seen["image"]), (200, ""))        # text only, as before
+        titles = [x["Title"] for x in self.client.get("/reminders?include=30", headers=self.session).json["reminders"]]
+        self.assertIn("Dinner at Jungsik", titles)
+
+
 if __name__ == "__main__":
     try:
         unittest.main()

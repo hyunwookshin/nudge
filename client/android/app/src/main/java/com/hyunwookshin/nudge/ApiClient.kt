@@ -30,8 +30,10 @@ object ApiClient {
 
             // bodies are logged, but never a session or agent token
             val logging = HttpLoggingInterceptor { message ->
-                if (!message.contains("nudge_pt_")) {
-                    HttpLoggingInterceptor.Logger.DEFAULT.log(message)
+                when {
+                    message.contains("nudge_pt_") -> {}
+                    message.length > 4000 -> HttpLoggingInterceptor.Logger.DEFAULT.log("(${message.length} characters, not logged)")
+                    else -> HttpLoggingInterceptor.Logger.DEFAULT.log(message)
                 }
             }.apply {
                 level = HttpLoggingInterceptor.Level.BODY
