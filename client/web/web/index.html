@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nudge</title>
   <link rel="icon" href="logo.webp">
-  <link rel="stylesheet" href="app.css?v=20261208a">
+  <link rel="stylesheet" href="app.css?v=20261209a">
 </head>
 <body>
 
@@ -98,7 +98,30 @@
     </form>
   </dialog>
 
-  <script src="icons.js?v=20261208a"></script>
-  <script src="script.js?v=20261208a"></script>
+  <dialog id="projectDlg" class="event-dlg" aria-labelledby="projectDlgTitle">
+    <form id="projectForm" novalidate>
+      <div class="dlg-head">
+        <h2 id="projectDlgTitle">New project</h2>
+        <button type="button" id="projectClose" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <input id="pjName" class="ev-title" placeholder="Project name, e.g. Seoul trip" maxlength="200" autocomplete="off">
+      <textarea id="pjNotes" class="ev-notes" placeholder="Add notes (optional)" rows="2" maxlength="4000"></textarea>
+      <div class="ev-row">
+        <label class="ev-field"><span>Starts</span><input type="date" id="pjStart"></label>
+        <label class="ev-field"><span>Ends</span><input type="date" id="pjEnd"></label>
+      </div>
+      <label class="ev-field"><span>Type</span><select id="pjType"><option value="">None</option><option value="trip">Trip</option><option value="document">Document</option><option value="car">Car</option><option value="food">Food</option><option value="cafe">Coffee</option><option value="home">Home</option><option value="clothes">Clothes</option><option value="hotel">Hotel</option><option value="reservation">Reservation</option><option value="lesson">Lessons</option><option value="meeting">Meeting</option><option value="call">Call</option><option value="presentation">Presentation</option><option value="dental">Dental</option><option value="eye">Eye</option><option value="beauty">Hair &amp; Skin</option></select></label>
+      <p class="ev-err" id="pjErr" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn-small" id="pjCancel">Cancel</button>
+        <button type="submit" class="btn-small primary" id="pjSave">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="icons.js?v=20261209a"></script>
+  <script src="script.js?v=20261209a"></script>
 </body>
 </html>

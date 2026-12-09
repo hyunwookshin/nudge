@@ -684,9 +684,63 @@ $('eventForm').addEventListener('submit', async e => {
     $('evSave').disabled = false;
   }
 });
-$('addEventBtn').addEventListener('click', openEventDialog);
+$('addEventBtn').addEventListener('click', () =>
+  $('addEventBtn').dataset.mode === 'project' ? openProjectDialog() : openEventDialog());
 $('eventClose').addEventListener('click', () => $('eventDlg').close());
 $('evCancel').addEventListener('click', () => $('eventDlg').close());
+
+// ---------- New project (modal) ----------
+
+function openProjectDialog() {
+  $('projectForm').reset();
+  $('pjStart').value = isoDay(new Date());
+  $('pjErr').hidden = true;
+  $('pjSave').disabled = false;
+  $('projectDlg').showModal();
+  $('pjName').focus();
+}
+
+function projectError(message) {
+  $('pjErr').textContent = message;
+  $('pjErr').hidden = false;
+}
+
+// the end can't be before the start: keep the picker from offering it
+$('pjStart').addEventListener('change', () => { $('pjEnd').min = $('pjStart').value; });
+
+$('projectForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('pjName').value.trim(), start = $('pjStart').value, end = $('pjEnd').value;
+  if (!name) return projectError('Give the project a name.');
+  if (!start || !end) return projectError('Pick a start and an end date.');
+  if (end < start) return projectError('The end date must be on or after the start date.');
+  $('pjSave').disabled = true;
+  try {
+    const response = await authFetch('/add_reminder', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      // a project is a reminder that begins at 09:00 on its start date (same as the app)
+      body: JSON.stringify({
+        Title: name, Description: $('pjNotes').value.trim(), Date: start, Time: '09:00:00', Link: '',
+        Priority: 2, Snooze: 1, Repeat: 0, Kind: 'project', EndDate: end, ProjectType: $('pjType').value,
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || `Couldn't create it (HTTP ${response.status})`);
+    }
+    $('projectDlg').close();
+    // open the new project's page (the server doesn't return its id: find it by name and dates)
+    const { reminders } = await getJson('/reminders?kind=project');
+    const made = (reminders || []).filter(p => p.Title === name && p.Time.slice(0, 10) === start && p.EndDate === end).pop();
+    location.hash = made ? `#/project/${encodeURIComponent(made.Id)}` : '#/projects';
+    if (!made) route();
+  } catch (err) {
+    if (err.message !== 'Unauthorized') projectError(err.message);
+    $('pjSave').disabled = false;
+  }
+});
+$('projectClose').addEventListener('click', () => $('projectDlg').close());
+$('pjCancel').addEventListener('click', () => $('projectDlg').close());
 
 // ---------- Pages ----------
 
@@ -697,7 +751,10 @@ const state = {
   selectedId: null,
 };
 
-function setHeader(title, { back = false, small = false, single = false } = {}) {
+function setHeader(title, { back = false, small = false, single = false, addProject = false } = {}) {
+  // the top-bar button adds an event, or a project on the Projects page
+  $('addEventBtn').querySelector('span').textContent = addProject ? 'New project' : 'Add event';
+  $('addEventBtn').dataset.mode = addProject ? 'project' : 'event';
   $('layout').classList.toggle('single', single);
   $('agentPanel').hidden = true;
   $('dashboardPanel').hidden = true;
@@ -791,7 +848,7 @@ async function showMain() {
 
 // The Projects page: every project, newest first
 async function showProjects() {
-  setHeader('Projects', { back: true, single: true });
+  setHeader('Projects', { back: true, single: true, addProject: true });
   $('summaryCard').hidden = true;
   $('calendar').hidden = true;
   $('pills').innerHTML = '';
@@ -801,7 +858,7 @@ async function showProjects() {
     projects = ((await getJson('/reminders?kind=project')).reminders || []).sort((a, b) => b.Time.localeCompare(a.Time));
   } catch (e) { return showError(e); }
   $('list').innerHTML = projects.length ? listHtml(projects, 'projects', { projectTitles: {} })
-    : '<p class="empty">No projects yet.<br>Create one in the Nudge app.</p>';
+    : '<p class="empty">No projects yet.<br>Create one with New project above.</p>';
   bindCards(id => { location.hash = `#/project/${encodeURIComponent(id)}`; });
 }
 
