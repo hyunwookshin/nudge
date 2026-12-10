@@ -783,7 +783,7 @@ async function openPicturePicker(project) {
     + `<button class="none" data-name="">No picture</button>`;
   grid.querySelectorAll('button').forEach(b => b.onclick = async () => {
     try {
-      await postJson('/set_project_image', { ProjectId: project.Id, Image: b.dataset.name });
+      await postJson('/reminders/project_image', { ProjectId: project.Id, Image: b.dataset.name });
       $('pictureDlg').close();
       route();
     } catch (e) {

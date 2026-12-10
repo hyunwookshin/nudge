@@ -529,7 +529,7 @@ class AgentApiTest(unittest.TestCase):
         self.assertIn("working", names)                                       # the general ones too
         self.assertTrue(r.json["images"][0]["url"].endswith("/full/road_trip.jpg"))
         self.assertTrue(r.json["images"][0]["thumb"].endswith("/thumb/road_trip.jpg"))
-        ok = self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": "road_trip_2"},
+        ok = self.client.post("/reminders/project_image", json={"ProjectId": self.project, "Image": "road_trip_2"},
                               headers=self.session)
         self.assertEqual(ok.status_code, 200, ok.json)
         project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
@@ -539,11 +539,11 @@ class AgentApiTest(unittest.TestCase):
                  Kind="project", EndDate=day(5), ProjectType="car", Id=self.project)
         project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
         self.assertEqual((project["Description"], project["Image"]), ("Road trip, edited", "road_trip_2"))
-        self.assertEqual(self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": "../x"},
+        self.assertEqual(self.client.post("/reminders/project_image", json={"ProjectId": self.project, "Image": "../x"},
                                           headers=self.session).status_code, 400)
-        self.assertEqual(self.client.post("/set_project_image", json={"ProjectId": self.mine, "Image": "food"},
+        self.assertEqual(self.client.post("/reminders/project_image", json={"ProjectId": self.mine, "Image": "food"},
                                           headers=self.session).status_code, 404)        # events can't have one
-        self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": ""}, headers=self.session)
+        self.client.post("/reminders/project_image", json={"ProjectId": self.project, "Image": ""}, headers=self.session)
         project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
         self.assertEqual(project["Image"], "")
 

@@ -106,6 +106,6 @@ interface ApiService {
     fun projectPictures(@Query("type") type: String): Call<ProjectPicturesResponse>
 
     /** Choose a project's picture ("" removes it). */
-    @POST("/set_project_image")
+    @POST("/reminders/project_image")
     fun setProjectImage(@Body req: SetProjectImageRequest): Call<MessageResponse>
 }

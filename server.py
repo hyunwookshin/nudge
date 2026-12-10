@@ -416,7 +416,7 @@ def project_image_choices():
     return jsonify({"base": project_images.BASE_URL,
                     "images": project_images.for_type(request.args.get("type", ""))}), 200
 
-@app.route('/set_project_image', methods=['POST'])
+@app.route('/reminders/project_image', methods=['POST'])   # under /reminders: nginx forwards that prefix
 @auth.require_user
 def set_project_image():
     """Choose a project's picture ("" removes it)."""
