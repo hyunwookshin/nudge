@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.navigation.fragment.ktx)
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    // 1.2+ for ConcatAdapter (the project page's picture card in front of its events)
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.facebook.shimmer:shimmer:0.5.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 

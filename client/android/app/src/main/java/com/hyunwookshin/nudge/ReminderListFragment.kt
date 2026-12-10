@@ -568,6 +568,7 @@ class ReminderListFragment : Fragment(), Refreshable {
      */
     private fun showReminders(all: List<Reminder>) {
         reminderAdapter.setProjectTitles(all.filter { it.isProject }.associate { it.Id to it.Title })
+        reminderAdapter.setProjectImages(all.filter { it.isProject }.associate { it.Id to it.Image.orEmpty() })
         reminderAdapter.setReminders(all)
         miniCalendarAdapter.setBands(projectBands(all))
     }

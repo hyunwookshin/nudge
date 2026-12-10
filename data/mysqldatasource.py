@@ -38,14 +38,29 @@ class MySQLDataSource:
     # Public interface (mirrors YamlDataSource)
     # ------------------------------------------------------------------
 
+    _image_column_ready = False
+
+    def _ensure_image_column(self, conn):
+        """Tables from before project pictures have no image column: add it once per process."""
+        if MySQLDataSource._image_column_ready:
+            return
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                        "AND TABLE_NAME = 'reminders' AND COLUMN_NAME = 'image'")
+            if not cur.fetchone()["n"]:
+                cur.execute("ALTER TABLE reminders ADD COLUMN image VARCHAR(64) NOT NULL DEFAULT ''")
+        conn.commit()
+        MySQLDataSource._image_column_ready = True
+
     def loadReminders(self):
         conn = _connect(self.db_user, self.db_password)
+        self._ensure_image_column(conn)
         try:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT id, title, description, link, time, read_time, "
                     "       priority, closed, snooze, repeat_days, "
-                    "       kind, end_date, project_type, parent_id "
+                    "       kind, end_date, project_type, parent_id, image "
                     "FROM reminders WHERE username = %s",
                     (self.user,),
                 )
@@ -63,6 +78,7 @@ class MySQLDataSource:
 
     def storeReminders(self, reminders):
         conn = _connect(self.db_user, self.db_password)
+        self._ensure_image_column(conn)
         try:
             with conn.cursor() as cur:
                 # Replace all rows for this user atomically.
@@ -75,8 +91,8 @@ class MySQLDataSource:
                         "INSERT INTO reminders "
                         "  (id, username, title, description, link, time, read_time, "
                         "   priority, closed, snooze, repeat_days, "
-                        "   kind, end_date, project_type, parent_id) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        "   kind, end_date, project_type, parent_id, image) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (
                             info["Id"],
                             self.user,
@@ -93,6 +109,7 @@ class MySQLDataSource:
                             info["EndDate"] or None,   # DATE column: NULL for plain events
                             info["ProjectType"],
                             info["ParentId"],
+                            info.get("Image", ""),
                         ),
                     )
             conn.commit()
@@ -189,6 +206,7 @@ class MySQLDataSource:
             "EndDate":     row["end_date"].strftime("%Y-%m-%d") if row["end_date"] else "",
             "ProjectType": row["project_type"],
             "ParentId":    row["parent_id"],
+            "Image":       row.get("image") or "",
         }
 
     def _template_row_to_info(self, row):

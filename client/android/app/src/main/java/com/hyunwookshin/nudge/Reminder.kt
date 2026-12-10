@@ -24,6 +24,9 @@ data class Reminder(
     val ProjectType: String = "",
     // For an event: the id of the project it belongs to ("" if none).
     var ParentId: String = "",
+    // A project's picture (see ProjectPictures). Null = not sent, so saving a project edited in the
+    // form keeps the picture it has on the server.
+    val Image: String? = null,
 ) : Parcelable {
     val isProject: Boolean get() = Kind == KIND_PROJECT
 
@@ -44,6 +47,7 @@ data class Reminder(
         parcel.readString() ?: "",
         parcel.readString() ?: "",
         parcel.readString() ?: "",
+        parcel.readString(),
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
@@ -63,6 +67,7 @@ data class Reminder(
         parcel.writeString(EndDate)
         parcel.writeString(ProjectType)
         parcel.writeString(ParentId)
+        parcel.writeString(Image)
     }
 
     override fun describeContents(): Int {

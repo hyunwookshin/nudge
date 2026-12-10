@@ -38,6 +38,11 @@ data class AgentChange(val Id: String, val Action: String, val Summary: String, 
 data class AgentChangesResponse(val Changes: List<AgentChange>)
 data class UndoRequest(val Id: String)
 
+// project pictures
+data class ProjectPicture(val name: String, val url: String, val thumb: String)
+data class ProjectPicturesResponse(val images: List<ProjectPicture>)
+data class SetProjectImageRequest(val ProjectId: String, val Image: String)
+
 interface ApiService {
     @POST("/login")
     fun login(@Body req: LoginRequest): Call<LoginResponse>
@@ -95,4 +100,12 @@ interface ApiService {
 
     @POST("/agent/changes/undo")
     fun undoAgentChange(@Body req: UndoRequest): Call<MessageResponse>
+
+    /** The pictures a project of this type can pick (its type's first, then general ones). */
+    @GET("/reminders/project_images")
+    fun projectPictures(@Query("type") type: String): Call<ProjectPicturesResponse>
+
+    /** Choose a project's picture ("" removes it). */
+    @POST("/set_project_image")
+    fun setProjectImage(@Body req: SetProjectImageRequest): Call<MessageResponse>
 }

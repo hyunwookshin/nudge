@@ -134,6 +134,13 @@ function cardPrint(icon, accent, seed) {
   return url;
 }
 
+// ---------- Project pictures (licensed images in the public S3 bucket; see models/project_images.py) ----------
+
+const PICTURE_BASE = 'https://nudge-project-cards.s3.us-east-2.amazonaws.com/project-cards';
+const pictureUrl = (name, size = 'full') => name ? `${PICTURE_BASE}/${size}/${encodeURIComponent(name)}.jpg` : '';
+// the picture under a dark veil, for behind a card's action strip
+const pictureStrip = name => `background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),url('${pictureUrl(name)}')`;
+
 // ---------- Dates ----------
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -390,6 +397,7 @@ function cardHtml(r, mode, ctx) {
   }
   const link = compactProject ? '' : safeLink(r.Link);
   const cd = countdown(r.Time);
+  const picture = mode !== 'project' ? (isProject(r) ? r.Image : (ctx.projectImages || {})[r.ParentId]) : '';
   const print = cardPrint(icon, accent, hashCode(r.Id || ''));
   const cls = ['card'];
   if (indented) cls.push('indented');
@@ -410,7 +418,7 @@ function cardHtml(r, mode, ctx) {
         </div>
         <span class="date-pill ${r.Priority <= 1 && !isProject(r) ? 'high' : ''}">${esc(when)}</span>
       </div>
-      ${link || cd ? `<div class="actions">
+      ${link || cd || picture ? `<div class="actions${picture ? ' with-picture' : ''}" ${picture ? `style="${pictureStrip(picture)}"` : ''}>
         ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open link" data-stop>${LINK_SVG}</a>` : ''}
         ${cd ? `<span class="countdown">${cd}</span>` : ''}
       </div>` : ''}
@@ -742,6 +750,49 @@ $('projectForm').addEventListener('submit', async e => {
 $('projectClose').addEventListener('click', () => $('projectDlg').close());
 $('pjCancel').addEventListener('click', () => $('projectDlg').close());
 
+// ---------- Project picture card + picker (project page) ----------
+
+function renderPictureCard(project) {
+  const card = $('pictureCard');
+  card.hidden = false;
+  if (project.Image) {
+    card.className = 'picture-card';
+    card.style.backgroundImage = `url('${pictureUrl(project.Image)}')`;
+    card.innerHTML = `<button class="pic-edit" aria-label="Change picture" title="Change picture">
+      <svg viewBox="0 0 24 24"><path d="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z" fill="currentColor"/></svg></button>`;
+    card.querySelector('.pic-edit').onclick = () => openPicturePicker(project);
+    card.onclick = null;
+  } else {
+    card.className = 'picture-card empty';
+    card.style.backgroundImage = '';
+    card.textContent = '+ Add a picture';
+    card.onclick = () => openPicturePicker(project);
+  }
+}
+
+async function openPicturePicker(project) {
+  const grid = $('pictureGrid');
+  grid.innerHTML = '<p class="empty">Loading…</p>';
+  $('picErr').hidden = true;
+  $('pictureDlg').showModal();
+  let images = [];
+  try { images = (await getJson(`/reminders/project_images?type=${encodeURIComponent(project.ProjectType || '')}`)).images || []; }
+  catch (e) { if (e.message !== 'Unauthorized') grid.innerHTML = '<p class="empty">Couldn\'t load the pictures.</p>'; return; }
+  grid.innerHTML = images.map(img => `<button class="${img.name === project.Image ? 'current' : ''}" data-name="${esc(img.name)}"
+      style="background-image:url('${esc(img.thumb)}')" aria-label="${esc(img.name.replace(/_/g, ' '))}"></button>`).join('')
+    + `<button class="none" data-name="">No picture</button>`;
+  grid.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    try {
+      await postJson('/set_project_image', { ProjectId: project.Id, Image: b.dataset.name });
+      $('pictureDlg').close();
+      route();
+    } catch (e) {
+      if (e.message !== 'Unauthorized') { $('picErr').textContent = e.message; $('picErr').hidden = false; }
+    }
+  });
+}
+$('pictureClose').addEventListener('click', () => $('pictureDlg').close());
+
 // ---------- Pages ----------
 
 const state = {
@@ -789,6 +840,7 @@ function bindCards(onCard) {
 async function showMain() {
   setHeader(`Today is ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`, { small: true });
   $('summaryCard').hidden = true;
+  $('pictureCard').hidden = true;
   showLoading();
   const cal = { anchor: today(), events: [], bands: [], selected: null };
 
@@ -816,7 +868,8 @@ async function showMain() {
   // projects that began earlier but are still running are listed too (first, as "in progress")
   const items = all;
   const projects = all.filter(isProject);
-  const ctx = { projectTitles: Object.fromEntries(projects.map(p => [p.Id, p.Title])), selectedId: state.selectedId };
+  const ctx = { projectTitles: Object.fromEntries(projects.map(p => [p.Id, p.Title])),
+                projectImages: Object.fromEntries(projects.map(p => [p.Id, p.Image || ''])), selectedId: state.selectedId };
 
   cal.events = all;
   cal.bands = projects.map(p => { const s = projectSpan(p); return s && { start: s[0], end: s[1], color: accentFor(p, iconFor(p)) }; }).filter(Boolean);
@@ -850,6 +903,7 @@ async function showMain() {
 async function showProjects() {
   setHeader('Projects', { back: true, single: true, addProject: true });
   $('summaryCard').hidden = true;
+  $('pictureCard').hidden = true;
   $('calendar').hidden = true;
   $('pills').innerHTML = '';
   showLoading();
@@ -866,6 +920,7 @@ async function showProjects() {
 async function showProject(id) {
   setHeader('', { back: true });
   $('summaryCard').hidden = true;
+  $('pictureCard').hidden = true;
   $('calendar').hidden = true;
   $('pills').innerHTML = '';
   showLoading();
@@ -923,6 +978,7 @@ async function showProject(id) {
   applyToggle();
 
   renderAgentPanel(project, accent);
+  renderPictureCard(project);
 
   const ctx = { projectTitles: {}, selectedId: null };
   const render = () => {

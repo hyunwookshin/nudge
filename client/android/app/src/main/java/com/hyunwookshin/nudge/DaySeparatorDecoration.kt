@@ -43,8 +43,14 @@ class DaySeparatorDecoration(context: Context, private val adapter: ReminderAdap
         return if (position == 0 || dayAt(position - 1) != day) day else null
     }
 
+    /** The child's position in [adapter] (the list may have other items in front, e.g. a picture card). */
+    private fun positionIn(parent: RecyclerView, child: View): Int {
+        val holder = parent.getChildViewHolder(child)
+        return if (holder.bindingAdapter === adapter) holder.bindingAdapterPosition else RecyclerView.NO_POSITION
+    }
+
     override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
-        val pos = parent.getChildAdapterPosition(view)
+        val pos = positionIn(parent, view)
         if (pos != RecyclerView.NO_POSITION && startsDay(pos) != null) outRect.top = height
     }
 
@@ -53,7 +59,7 @@ class DaySeparatorDecoration(context: Context, private val adapter: ReminderAdap
         val right = parent.width - parent.paddingRight - sideInset
         for (i in 0 until parent.childCount) {
             val child = parent.getChildAt(i)
-            val pos = parent.getChildAdapterPosition(child)
+            val pos = positionIn(parent, child)
             if (pos == RecyclerView.NO_POSITION) continue
             val day = startsDay(pos) ?: continue
             val topMargin = (child.layoutParams as RecyclerView.LayoutParams).topMargin

@@ -33,7 +33,130 @@ import java.time.format.DateTimeFormatter
  */
 class ProjectDetailFragment : Fragment(), Refreshable {
 
+    private lateinit var pictureHeader: PictureHeader
+
+    /** The picture card in front of the events: the picture with an edit button, or "+ Add a picture". */
+    private class PictureHeader(private val onEdit: () -> Unit) : RecyclerView.Adapter<PictureHeader.VH>() {
+        var image: String = ""
+            set(value) { if (field != value) { field = value; notifyItemChanged(0) } }
+
+        class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val picture: ImageView = view.findViewById(R.id.pictureImage)
+            val empty: View = view.findViewById(R.id.pictureEmpty)
+            val edit: View = view.findViewById(R.id.pictureEdit)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_project_picture, parent, false))
+
+        override fun getItemCount() = 1
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val has = image.isNotEmpty()
+            holder.picture.visibility = if (has) View.VISIBLE else View.GONE
+            holder.empty.visibility = if (has) View.GONE else View.VISIBLE
+            holder.edit.visibility = if (has) View.VISIBLE else View.GONE
+            holder.edit.setOnClickListener { onEdit() }
+            holder.empty.setOnClickListener { onEdit() }
+            holder.picture.setImageDrawable(null)
+            if (has) ProjectPictures.load(ProjectPictures.url(image), holder.picture) { holder.picture.setImageBitmap(it) }
+            else ProjectPictures.forget(holder.picture)
+        }
+    }
+
+    /** A grid of the pictures offered for the project's type; choosing one saves it. */
+    private fun openPicturePicker() {
+        if (isOffline) {
+            Toast.makeText(requireContext(), "Changing the picture needs a connection", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val api = ApiClient.getClient().create(ApiService::class.java)
+        api.projectPictures(project.ProjectType).enqueue(object : Callback<ProjectPicturesResponse> {
+            override fun onResponse(call: Call<ProjectPicturesResponse>, response: Response<ProjectPicturesResponse>) {
+                if (!isAdded) return
+                val pictures = response.body()?.images
+                if (!response.isSuccessful || pictures == null) {
+                    Toast.makeText(requireContext(), "Couldn't load the pictures", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                showPicturePicker(pictures)
+            }
+            override fun onFailure(call: Call<ProjectPicturesResponse>, t: Throwable) {
+                if (isAdded) Toast.makeText(requireContext(), "You're offline", Toast.LENGTH_SHORT).show()
+            }
+        })
+    }
+
+    private fun showPicturePicker(pictures: List<ProjectPicture>) {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val choices = pictures.map { it.name } + ""          // "" = no picture
+        val grid = RecyclerView(ctx).apply {
+            layoutManager = androidx.recyclerview.widget.GridLayoutManager(ctx, 2)
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), 0)
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx, R.style.RoundedMaterialDialog)
+            .setTitle("Choose a picture")
+            .setView(grid)
+            .setNegativeButton("Cancel", null)
+            .create()
+        val accent = CardStyle.accentFor(ctx, project, CardStyle.iconFor(project))
+        grid.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = choices.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val cell = com.google.android.material.card.MaterialCardView(ctx).apply {
+                    layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (76 * density).toInt())
+                        .apply { setMargins((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt()) }
+                    radius = 10 * density
+                    cardElevation = 0f
+                }
+                cell.addView(ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP })
+                cell.addView(TextView(ctx).apply {
+                    gravity = android.view.Gravity.CENTER
+                    text = "No picture"
+                    setTextColor(ContextCompat.getColor(ctx, R.color.colorTextSecondary))
+                })
+                return object : RecyclerView.ViewHolder(cell) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val cell = holder.itemView as com.google.android.material.card.MaterialCardView
+                val image = cell.getChildAt(0) as ImageView
+                val label = cell.getChildAt(1) as TextView
+                val name = choices[position]
+                cell.strokeWidth = if (name == project.Image.orEmpty()) (3 * density).toInt() else (1 * density).toInt()
+                cell.strokeColor = if (name == project.Image.orEmpty()) accent else ContextCompat.getColor(ctx, R.color.card_stroke)
+                label.visibility = if (name.isEmpty()) View.VISIBLE else View.GONE
+                image.setImageDrawable(null)
+                if (name.isNotEmpty()) ProjectPictures.load(ProjectPictures.url(name, thumb = true), image) { image.setImageBitmap(it) }
+                cell.setOnClickListener {
+                    dialog.dismiss()
+                    savePicture(name)
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun savePicture(name: String) {
+        val api = ApiClient.getClient().create(ApiService::class.java)
+        api.setProjectImage(SetProjectImageRequest(project.Id, name)).enqueue(object : Callback<MessageResponse> {
+            override fun onResponse(call: Call<MessageResponse>, response: Response<MessageResponse>) {
+                if (!isAdded) return
+                if (!response.isSuccessful) {
+                    Toast.makeText(requireContext(), "Couldn't change the picture", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                project = project.copy(Image = name)
+                pictureHeader.image = name          // the main list picks it up when it reloads
+            }
+            override fun onFailure(call: Call<MessageResponse>, t: Throwable) {
+                if (isAdded) Toast.makeText(requireContext(), "You're offline", Toast.LENGTH_SHORT).show()
+            }
+        })
+    }
+
     companion object {
+        private const val HEADER_ROWS = 1     // the picture card in front of the events
         private const val ARG_PROJECT = "project"
         private const val ARG_IS_OFFLINE = "is_offline"
 
@@ -110,7 +233,9 @@ class ProjectDetailFragment : Fragment(), Refreshable {
         }
         recyclerView = view.findViewById(R.id.recyclerView)
         recyclerView.layoutManager = LinearLayoutManager(context)
-        recyclerView.adapter = adapter
+        // the project's picture is the first card, in front of its events
+        pictureHeader = PictureHeader { openPicturePicker() }
+        recyclerView.adapter = androidx.recyclerview.widget.ConcatAdapter(pictureHeader, adapter)
         recyclerView.addItemDecoration(DaySeparatorDecoration(requireContext(), adapter))
         adapter.attachSwipeToDelete(recyclerView)
 
@@ -132,7 +257,7 @@ class ProjectDetailFragment : Fragment(), Refreshable {
             renderCalendar()
             val key = day.toString()
             val idx = events.sortedBy { it.Time }.indexOfFirst { it.Time.take(10) >= key }
-            if (idx >= 0) recyclerView.post { (recyclerView.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(idx, 0) }
+            if (idx >= 0) recyclerView.post { (recyclerView.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(idx + HEADER_ROWS, 0) }
         })
         rv.adapter = calendar
         rv.addItemDecoration(ProjectBandDecoration(requireContext(), calendar))
@@ -164,7 +289,7 @@ class ProjectDetailFragment : Fragment(), Refreshable {
         val scroller = object : LinearSmoothScroller(requireContext()) {
             override fun getVerticalSnapPreference() = SNAP_TO_START
         }
-        scroller.targetPosition = idx
+        scroller.targetPosition = idx + HEADER_ROWS
         recyclerView.layoutManager?.startSmoothScroll(scroller)
     }
 
@@ -193,6 +318,7 @@ class ProjectDetailFragment : Fragment(), Refreshable {
     private fun dao() = AppDb.get(requireContext()).reminderDao()
 
     private fun bindHeader() {
+        pictureHeader.image = project.Image.orEmpty()
         val root = requireView()
         val ctx = requireContext()
         val icon = CardStyle.iconFor(project)

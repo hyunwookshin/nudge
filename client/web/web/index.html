@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nudge</title>
   <link rel="icon" href="logo.webp">
-  <link rel="stylesheet" href="app.css?v=20261209a">
+  <link rel="stylesheet" href="app.css?v=20261209b">
 </head>
 <body>
 
@@ -53,6 +53,7 @@
 
     <div id="layout" class="layout">
       <aside class="side">
+        <div id="pictureCard" class="picture-card" hidden></div>
         <div id="summaryCard" class="summary" hidden></div>
         <section id="calendar" class="cal"></section>
         <div id="pills" class="pills"></div>
@@ -121,7 +122,20 @@
     </form>
   </dialog>
 
-  <script src="icons.js?v=20261209a"></script>
-  <script src="script.js?v=20261209a"></script>
+  <dialog id="pictureDlg" class="event-dlg picture-dlg" aria-labelledby="pictureDlgTitle">
+    <div class="picture-dlg-body">
+      <div class="dlg-head">
+        <h2 id="pictureDlgTitle">Choose a picture</h2>
+        <button type="button" id="pictureClose" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <div id="pictureGrid" class="picture-grid"></div>
+      <p class="ev-err" id="picErr" hidden></p>
+    </div>
+  </dialog>
+
+  <script src="icons.js?v=20261209b"></script>
+  <script src="script.js?v=20261209b"></script>
 </body>
 </html>

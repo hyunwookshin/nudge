@@ -46,6 +46,11 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
     private var projectTitles: Map<String, String> = emptyMap()
     fun setProjectTitles(titles: Map<String, String>) { projectTitles = titles }
 
+    // project id -> its picture name; the picture shows behind the action strip of the project's
+    // card and of its events' cards (main list and Projects page)
+    private var projectImages: Map<String, String> = emptyMap()
+    fun setProjectImages(images: Map<String, String>) { projectImages = images }
+
     /** A project card was tapped: in the main list it opens the Projects page, there it opens the project. */
     var onProjectClick: ((Reminder) -> Unit)? = null
     /** The "+" on an event: add it to a project. */
@@ -161,11 +166,12 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
             }
 
             // same rule as the old trash button: no deleting while read-only or offline
+            // only event cards swipe (not a header in front of the list, like the project picture)
             override fun getSwipeDirs(rv: RecyclerView, vh: RecyclerView.ViewHolder): Int =
-                if (readOnly || isOfflineMode) 0 else super.getSwipeDirs(rv, vh)
+                if (readOnly || isOfflineMode || vh !is ReminderViewHolder) 0 else super.getSwipeDirs(rv, vh)
 
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
-                val position = vh.adapterPosition
+                val position = vh.bindingAdapterPosition
                 if (position == RecyclerView.NO_POSITION) return
                 val reminder = reminders[position]
                 if (reminder.Id.matches(Regex(".*_r\\d+$"))) {
@@ -182,7 +188,7 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
                     .setAction("Undo") {
                         reminders = reminders.toMutableList().apply { add(minOf(position, size), reminder) }
                         notifyItemInserted(position)
-                        recyclerView.scrollToPosition(position)
+                        recyclerView.scrollToPosition(vh.absoluteAdapterPosition.coerceAtLeast(0))
                     }
                     .addCallback(object : Snackbar.Callback() {
                         override fun onDismissed(bar: Snackbar?, event: Int) {
@@ -304,6 +310,28 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
         private val contextIcon: ImageView = itemView.findViewById(R.id.contextIcon)
         private val actionRow: View = itemView.findViewById(R.id.actionRow)
 
+        private val stripIcons = listOf(editButton, copyButton, linkButton, projectButton)
+        private val iconColor by lazy {
+            com.google.android.material.color.MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
+        }
+
+        /** The project's picture under a dark veil behind the action strip (icons turn white), or the plain tint. */
+        private fun showStripPicture(picture: String, accentColor: Int) {
+            val ctx = itemView.context
+            val plain = picture.isEmpty()
+            actionRow.setBackgroundColor(ColorUtils.setAlphaComponent(accentColor, if (plain) 0x14 else 0x55))
+            val tint = android.content.res.ColorStateList.valueOf(if (plain) iconColor else android.graphics.Color.WHITE)
+            stripIcons.forEach { it.imageTintList = tint }
+            countdown.setTextColor(if (plain) ContextCompat.getColor(ctx, R.color.colorTextSecondary) else android.graphics.Color.WHITE)
+            if (plain) {
+                ProjectPictures.forget(actionRow)
+                return
+            }
+            ProjectPictures.load(ProjectPictures.url(picture), actionRow) { bitmap ->
+                actionRow.background = CoverDrawable(bitmap, android.graphics.Color.argb(0x73, 0, 0, 0))
+            }
+        }
+
         fun bind(reminder: Reminder, readOnly: Boolean) {
             // In the main list a project is a minimal card: "<Project> begins", no notes or actions;
             // tapping it opens it on the Projects page, where it is edited.
@@ -421,9 +449,15 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
                     else ColorUtils.setAlphaComponent(accentColor, 0x2E)
                 )
             }
-            actionRow.setBackgroundColor(ColorUtils.setAlphaComponent(accentColor, 0x14))
+            val picture = when {
+                mode == Mode.PROJECT_EVENTS -> ""     // the project page shows the picture as its own card
+                reminder.isProject -> reminder.Image.orEmpty()
+                else -> projectImages[reminder.ParentId].orEmpty()
+            }
+            showStripPicture(picture, accentColor)
             actionRow.visibility =
-                if (listOf(editButton, copyButton, linkButton, projectButton, countdown, templateBadge).any { it.visibility == View.VISIBLE })
+                if (picture.isNotEmpty() ||
+                    listOf(editButton, copyButton, linkButton, projectButton, countdown, templateBadge).any { it.visibility == View.VISIBLE })
                     View.VISIBLE else View.GONE
 
             // For updating the mini calendar anchored to the reminder
@@ -435,7 +469,7 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
                 val previous = reminders.indexOfFirst { it.Id == selectedId }
                 selectedId = reminder.Id
                 if (previous >= 0) notifyItemChanged(previous)
-                notifyItemChanged(adapterPosition)
+                notifyItemChanged(bindingAdapterPosition)
                 onReminderClick?.invoke(reminder)
             }
 

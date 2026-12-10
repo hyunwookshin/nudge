@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     kind         VARCHAR(16)  NOT NULL DEFAULT 'event',
     end_date     DATE         NULL,
     project_type VARCHAR(32)  NOT NULL DEFAULT '',
+    image        VARCHAR(64)  NOT NULL DEFAULT '',   -- a project's picture (models/project_images.py)
     parent_id    VARCHAR(32)  NOT NULL DEFAULT '',
 
     PRIMARY KEY (id, username),

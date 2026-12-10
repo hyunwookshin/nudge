@@ -26,6 +26,8 @@ class Reminder():
         self.end_date = info.get("EndDate") or ""
         self.project_type = info.get("ProjectType") or ""
         self.parent_id = info.get("ParentId") or ""
+        # a project's picture: a name from models/project_images.py ("" for none)
+        self.image = info.get("Image") or ""
         timestamp_str = info.get("Read", info["Time"])
         self.read = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
         self.id = info.get("Id", self.gen_id(str(time.time())))
@@ -57,6 +59,7 @@ class Reminder():
             "EndDate": self.end_date,
             "ProjectType": self.project_type,
             "ParentId": self.parent_id,
+            "Image": self.image,
             "Id": self.id
         }
         return info

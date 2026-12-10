@@ -520,6 +520,34 @@ class AgentApiTest(unittest.TestCase):
         self.assertIn("Dinner at Jungsik", titles)
 
 
+    # project pictures ---------------------------------------------------
+
+    def test_project_pictures(self):
+        r = self.client.get("/reminders/project_images?type=car", headers=self.session)
+        names = [x["name"] for x in r.json["images"]]
+        self.assertEqual(names[0], "road_trip")
+        self.assertIn("working", names)                                       # the general ones too
+        self.assertTrue(r.json["images"][0]["url"].endswith("/full/road_trip.jpg"))
+        self.assertTrue(r.json["images"][0]["thumb"].endswith("/thumb/road_trip.jpg"))
+        ok = self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": "road_trip_2"},
+                              headers=self.session)
+        self.assertEqual(ok.status_code, 200, ok.json)
+        project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
+        self.assertEqual(project["Image"], "road_trip_2")
+        # editing the project from an app that doesn't know about pictures keeps it
+        self.add(Title="Folsom trip", Description="Road trip, edited", Date=day(-1), Time="09:00:00",
+                 Kind="project", EndDate=day(5), ProjectType="car", Id=self.project)
+        project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
+        self.assertEqual((project["Description"], project["Image"]), ("Road trip, edited", "road_trip_2"))
+        self.assertEqual(self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": "../x"},
+                                          headers=self.session).status_code, 400)
+        self.assertEqual(self.client.post("/set_project_image", json={"ProjectId": self.mine, "Image": "food"},
+                                          headers=self.session).status_code, 404)        # events can't have one
+        self.client.post("/set_project_image", json={"ProjectId": self.project, "Image": ""}, headers=self.session)
+        project = self.client.get(f"/reminders?parent={self.project}", headers=self.session).json["project"]
+        self.assertEqual(project["Image"], "")
+
+
 if __name__ == "__main__":
     try:
         unittest.main()

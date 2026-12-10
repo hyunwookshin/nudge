@@ -11,7 +11,7 @@ import ai
 from waitress import serve
 
 from spell import spell
-from models import reminder, template, config, project
+from models import reminder, template, config, project, project_images
 from data import yamldatasource
 from data import mysqldatasource
 from auth import auth
@@ -274,11 +274,14 @@ def add_reminder():
     info["EndDate"] = data.get("EndDate", existing.end_date if existing else "")
     info["ProjectType"] = data.get("ProjectType", existing.project_type if existing else "")
     info["ParentId"] = data.get("ParentId", existing.parent_id if existing else "")
+    info["Image"] = data.get("Image", existing.image if existing else "")
     start_day = localtime.date()
 
     if info["Kind"] == reminder.KIND_PROJECT:
         info["Repeat"] = 0
         info["ParentId"] = ""
+        if info["Image"] not in project_images.ALL:
+            info["Image"] = ""
         error = project.check_project_dates(start_day, info["EndDate"])
         if error:
             return jsonify({"message": error}), 400
@@ -290,6 +293,7 @@ def add_reminder():
     else:
         info["EndDate"] = ""
         info["ProjectType"] = ""
+        info["Image"] = ""
         if info["ParentId"]:
             parent = next((x for x in reminders if x.id == info["ParentId"] and x.is_project()), None)
             if parent is None:
@@ -404,6 +408,30 @@ def set_project():
     target.parent_id = parentId
     datasource.storeReminders(reminders)
     return jsonify({"message": "Project updated"}), 200
+
+@app.route('/reminders/project_images', methods=['GET'])
+@auth.require_user
+def project_image_choices():
+    """The pictures a project of ?type= can pick (its type's first, then the general ones)."""
+    return jsonify({"base": project_images.BASE_URL,
+                    "images": project_images.for_type(request.args.get("type", ""))}), 200
+
+@app.route('/set_project_image', methods=['POST'])
+@auth.require_user
+def set_project_image():
+    """Choose a project's picture ("" removes it)."""
+    data = request.json or {}
+    project_id, image = data.get("ProjectId", ""), data.get("Image", "") or ""
+    if image and image not in project_images.ALL:
+        return jsonify({"message": "Unknown picture"}), 400
+    cfg, datasource = user_datasource()
+    reminders = datasource.loadReminders()
+    proj = next((r for r in reminders if r.id == project_id and r.is_project()), None)
+    if proj is None:
+        return jsonify({"message": project.NO_SUCH_PROJECT}), 404
+    proj.image = image
+    datasource.storeReminders(reminders)
+    return jsonify({"message": "Picture updated", "Image": image}), 200
 
 @app.route('/add_reminder_ai', methods=['POST'])
 @auth.require_user

@@ -211,8 +211,8 @@ class TestMySQLDataSource(unittest.TestCase):
         self.ds.storeReminders([p, member])
 
         inserts = [c[0][1] for c in mock_cur.execute.call_args_list[1:]]
-        self.assertEqual(inserts[0][-4:], ("project", "2024-07-20", "trip", ""))
-        self.assertEqual(inserts[1][-4:], ("event", None, "", "p1"))      # plain event: NULL end date
+        self.assertEqual(inserts[0][-5:], ("project", "2024-07-20", "trip", "", ""))   # ..., parent_id, image
+        self.assertEqual(inserts[1][-5:], ("event", None, "", "p1", ""))  # plain event: NULL end date
 
 
     # ------------------------------------------------------------------

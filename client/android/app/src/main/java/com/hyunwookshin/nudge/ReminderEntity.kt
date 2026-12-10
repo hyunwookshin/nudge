@@ -20,6 +20,7 @@ data class ReminderEntity(
     val endDate: String = "",
     val projectType: String = "",
     val parentId: String = "",
+    val image: String = "",
 )
 
 // Entity -> Domain
@@ -39,6 +40,7 @@ fun ReminderEntity.toDomain(): Reminder = Reminder(
     EndDate = endDate,
     ProjectType = projectType,
     ParentId = parentId,
+    Image = image,
 )
 
 // Domain -> Entity
@@ -58,4 +60,5 @@ fun Reminder.toEntity(): ReminderEntity = ReminderEntity(
     endDate = EndDate,
     projectType = ProjectType,
     parentId = ParentId,
+    image = Image ?: "",
 )
