@@ -347,6 +347,8 @@ select.pill-btn option { color: initial; }
 }
 .picture-grid button.current { border-color: #0b6b6b; }
 .picture-grid button.none { display: grid; place-items: center; color: var(--text2); font: 600 13px Inter, sans-serif; background: transparent; border: 2px dashed var(--stroke); }
-/* the picture behind a card's action strip; the icons stay readable on a dark veil */
-.actions.with-picture { background-size: cover; background-position: center; }
-.actions.with-picture a, .actions.with-picture .countdown { color: #fff; }
+/* the picture behind a card's action strip, faded into the card so the icons keep their colors */
+.actions.with-picture {
+  --strip-veil: color-mix(in srgb, var(--card) 62%, transparent);
+  background-size: cover; background-position: center;
+}

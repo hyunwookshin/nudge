@@ -315,20 +315,20 @@ class ReminderAdapter : RecyclerView.Adapter<ReminderAdapter.ReminderViewHolder>
             com.google.android.material.color.MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
         }
 
-        /** The project's picture under a dark veil behind the action strip (icons turn white), or the plain tint. */
+        /** The project's picture faded into the card behind the action strip (a veil of the card's color), or the plain tint. */
         private fun showStripPicture(picture: String, accentColor: Int) {
             val ctx = itemView.context
-            val plain = picture.isEmpty()
-            actionRow.setBackgroundColor(ColorUtils.setAlphaComponent(accentColor, if (plain) 0x14 else 0x55))
-            val tint = android.content.res.ColorStateList.valueOf(if (plain) iconColor else android.graphics.Color.WHITE)
+            actionRow.setBackgroundColor(ColorUtils.setAlphaComponent(accentColor, 0x14))
+            val tint = android.content.res.ColorStateList.valueOf(iconColor)
             stripIcons.forEach { it.imageTintList = tint }
-            countdown.setTextColor(if (plain) ContextCompat.getColor(ctx, R.color.colorTextSecondary) else android.graphics.Color.WHITE)
-            if (plain) {
+            countdown.setTextColor(ContextCompat.getColor(ctx, R.color.colorTextSecondary))
+            if (picture.isEmpty()) {
                 ProjectPictures.forget(actionRow)
                 return
             }
+            val veil = ColorUtils.setAlphaComponent(ContextCompat.getColor(ctx, R.color.card_surface), 0x9E)   // ~62%
             ProjectPictures.load(ProjectPictures.url(picture), actionRow) { bitmap ->
-                actionRow.background = CoverDrawable(bitmap, android.graphics.Color.argb(0x73, 0, 0, 0))
+                actionRow.background = CoverDrawable(bitmap, veil)
             }
         }
 

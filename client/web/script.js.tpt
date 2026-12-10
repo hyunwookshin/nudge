@@ -138,8 +138,8 @@ function cardPrint(icon, accent, seed) {
 
 const PICTURE_BASE = 'https://nudge-project-cards.s3.us-east-2.amazonaws.com/project-cards';
 const pictureUrl = (name, size = 'full') => name ? `${PICTURE_BASE}/${size}/${encodeURIComponent(name)}.jpg` : '';
-// the picture under a dark veil, for behind a card's action strip
-const pictureStrip = name => `background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),url('${pictureUrl(name)}')`;
+// the picture faded into the card (a veil of the card's own color), for behind a card's action strip
+const pictureStrip = name => `background-image:linear-gradient(var(--strip-veil),var(--strip-veil)),url('${pictureUrl(name)}')`;
 
 // ---------- Dates ----------
 
