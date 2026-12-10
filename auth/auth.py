@@ -120,6 +120,10 @@ def change_password(username: str, current_password: str, new_password: str) -> 
     _save_auth(doc)
     return None
 
+# logins kept per user across all devices; the oldest is dropped beyond this (each web or app login
+# adds one, so a small number signed the phone out after a few web logins)
+MAX_SESSIONS = 20
+
 def issue_token(username: str):
     # return: (raw_token, token_sha256)
     raw = secrets.token_urlsafe(32)  # long random token
@@ -135,7 +139,7 @@ def issue_token(username: str):
         "token_sha256": token_sha,
         "created": _now_iso(),
     })
-    if len(user["tokens"]) >= 5:
+    if len(user["tokens"]) > MAX_SESSIONS:
         user["tokens"].pop(0)
 
     _set_user(doc, username, user)

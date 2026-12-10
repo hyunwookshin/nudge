@@ -195,13 +195,16 @@ class TestIssueToken(unittest.TestCase):
 
     @patch("auth.auth._save_auth")
     @patch("auth.auth._load_auth")
-    def test_issue_token_keeps_at_most_five(self, mock_load, mock_save):
+    def test_issue_token_keeps_at_most_max_sessions(self, mock_load, mock_save):
         doc = _user_doc("alice")
-        doc["users"]["alice"]["tokens"] = [{"token_sha256": f"old{i}", "created": "x"} for i in range(5)]
+        n = auth.MAX_SESSIONS
+        doc["users"]["alice"]["tokens"] = [{"token_sha256": f"old{i}", "created": "x"} for i in range(n)]
         mock_load.return_value = doc
         auth.issue_token("alice")
-        saved_doc = mock_save.call_args[0][0]
-        self.assertLessEqual(len(saved_doc["users"]["alice"]["tokens"]), 5)
+        tokens = mock_save.call_args[0][0]["users"]["alice"]["tokens"]
+        self.assertEqual(len(tokens), n)                       # the oldest was dropped for the new one
+        self.assertNotIn("old0", [t["token_sha256"] for t in tokens])
+        self.assertIn("old1", [t["token_sha256"] for t in tokens])
 
 
 class TestChangePassword(unittest.TestCase):

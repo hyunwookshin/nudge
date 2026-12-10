@@ -49,7 +49,13 @@ object ApiClient {
                 } else {
                     chain.request()
                 }
-                chain.proceed(req)
+                val response = chain.proceed(req)
+                // the server no longer accepts this login (expired or replaced): sign out
+                val path = req.url.encodedPath
+                if (response.code == 401 && !token.isNullOrBlank() && path != "/login" && path != "/signup") {
+                    SessionEvents.expired()
+                }
+                response
             }
 
             val client = OkHttpClient.Builder()

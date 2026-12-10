@@ -332,6 +332,8 @@ class ReminderListFragment : Fragment(), Refreshable {
                 // navigated away). Skip UI updates to avoid IllegalStateException.
                 if (!isAdded || view == null) return
                 progressBar.visibility = View.GONE
+                // the login was rejected: MainActivity is signing out (see SessionEvents), not offline
+                if (response.code() == 401) return
                 if (response.isSuccessful) {
                     val serverReminders = (response.body()?.reminders ?: emptyList())
                         .sortedBy { it.Time }
@@ -828,30 +830,7 @@ class ReminderListFragment : Fragment(), Refreshable {
                 }
 
                 R.id.menu_logout -> {
-                    AuthStore.clear(requireContext())
-                    // Clear back stack and go to Login
-                    parentFragmentManager.popBackStack(
-                        null,
-                        androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
-                    )
-                    parentFragmentManager.beginTransaction()
-                        .replace(R.id.fragment_container, LoginFragment())
-                        .commit()
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val db = AppDb.get(requireContext())
-                        val reminders = db.reminderDao().getAll().map { it.toDomain() }
-                        withContext(Dispatchers.Main) {
-                            if (!isAdded) return@withContext
-                            reminders.forEach {
-                                if (getContext() != null) {
-                                    ReminderScheduler.cancelReminder(requireContext(), it.Id)
-                                    FiredStore.clear(requireContext(), it.Id)
-                                }
-                            }
-                        }
-
-                        db.reminderDao().clearAll()
-                    }
+                    (activity as? MainActivity)?.signOut()
                     true
                 }
                 else -> false

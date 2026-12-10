@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity(), ReminderCallback, LoginFragment.LoginC
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SessionEvents.onExpired = { signOut("Your session expired. Please log in again.") }
 
         if (savedInstanceState != null) return
 
@@ -40,6 +41,34 @@ class MainActivity : AppCompatActivity(), ReminderCallback, LoginFragment.LoginC
         // clear backstack and go to reminders
         supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         loadFragment(ReminderListFragment())
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) SessionEvents.onExpired = null
+    }
+
+    /**
+     * Forgets the login and everything cached for it (reminders, their alarms), then shows Login.
+     * Used by the Log out menu, and when the server stops accepting the session ([message] shown).
+     */
+    fun signOut(message: String? = null) {
+        if (AuthStore.getToken(this).isNullOrBlank() && message != null) return   // already signed out
+        AuthStore.clear(this)
+        supportFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        loadFragment(LoginFragment())
+        message?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        val db = AppDb.get(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val reminders = db.reminderDao().getAll().map { it.toDomain() }
+            withContext(Dispatchers.Main) {
+                reminders.forEach {
+                    ReminderScheduler.cancelReminder(this@MainActivity, it.Id)
+                    FiredStore.clear(this@MainActivity, it.Id)
+                }
+            }
+            db.reminderDao().clearAll()
+        }
     }
 
     private fun loadFragment(fragment: Fragment) {
